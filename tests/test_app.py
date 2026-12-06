@@ -31,6 +31,44 @@ def post(client, data: bytes, headers=AUTH):
     return client.post("/api/recognize", files={"photo": ("board.bin", data, "image/jpeg")}, headers=headers)
 
 
+def test_scrypt_checks_are_capped_at_two(make_client, monkeypatch):
+    import asyncio
+    import threading
+    import time
+
+    import httpx
+
+    lock, state = threading.Lock(), {"now": 0, "max": 0}
+
+    def slow_verify(*args):
+        with lock:
+            state["now"] += 1
+            state["max"] = max(state["max"], state["now"])
+        time.sleep(0.02)
+        with lock:
+            state["now"] -= 1
+        return False
+
+    monkeypatch.setattr(app_module, "verify", slow_verify)
+    wrong = {"Authorization": "Basic " + base64.b64encode(b"x:wrong").decode()}
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=make_client().app), base_url="http://t") as c:
+            return await asyncio.gather(*[c.get("/", headers=wrong) for _ in range(40)])
+
+    assert {r.status_code for r in asyncio.run(run())} == {401}
+    assert state["max"] == 2
+
+
+def test_basic_header_without_colon_skips_verify(make_client, monkeypatch):
+    def boom(*args):
+        raise AssertionError("verify must not run")
+
+    monkeypatch.setattr(app_module, "verify", boom)
+    r = make_client().get("/", headers={"Authorization": "Basic " + base64.b64encode(b"nocolon").decode()})
+    assert r.status_code == 401
+
+
 def test_page_needs_password(make_client):
     client = make_client()
     assert client.get("/").status_code == 401

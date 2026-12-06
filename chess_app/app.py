@@ -1,5 +1,6 @@
 """The web app: one page, one recognition endpoint, HTTP Basic auth on every route."""
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -45,9 +46,10 @@ def _password(header: str | None) -> str | None:
     if scheme.lower() != "basic":
         return None
     try:
-        return base64.b64decode(token, validate=True).decode().partition(":")[2]
+        user_pass = base64.b64decode(token, validate=True).decode()
     except (binascii.Error, UnicodeDecodeError):
         return None
+    return user_pass.partition(":")[2] if ":" in user_pass else None  # no ":" = no credentials
 
 
 def _write(path: str, data: bytes) -> None:
@@ -76,12 +78,17 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
     with open(model_path, "rb") as f:
         model_sha256 = hashlib.file_digest(f, "sha256").hexdigest()
     lock = threading.Lock()  # one decode + inference at a time: memory is the scarce resource
+    scrypt_slots = asyncio.Semaphore(2)  # each check takes ~16 MB before any auth succeeded: at most 2 at once, the rest wait
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    async def password_ok(password: str) -> bool:
+        async with scrypt_slots:
+            return await run_in_threadpool(verify, password, salt, key)
 
     @app.middleware("http")
     async def basic_auth(request: Request, call_next):
         password = _password(request.headers.get("authorization"))
-        if password is None or not await run_in_threadpool(verify, password, salt, key):
+        if password is None or not await password_ok(password):
             return PlainTextResponse(
                 "Password required.", 401, headers={"WWW-Authenticate": 'Basic realm="chess", charset="UTF-8"'}
             )
