@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import subprocess
@@ -141,6 +142,7 @@ FAKES = {
     "exits": "exit 0\n",
     "garbage": 'while read -r l; do case "$l" in go*) echo "info depth x score cp y"; echo "bestmove e2e4"; exec sleep 60;; esac; done\n',
     "bad_move": 'while read -r l; do case "$l" in go*) echo "bestmove zz"; exec sleep 60;; esac; done\n',
+    "bad_token": 'while read -r l; do case "$l" in go*) echo "bestmove_error (none)"; exec sleep 60;; esac; done\n',
     "flood": "exec yes info depth 1 score cp 1\n",
     "answers": 'while read -r l; do case "$l" in go*) echo "info depth 7 score cp 30 pv e7e5"; echo "bestmove e7e5"; exec sleep 60;; esac; done\n',
 }
@@ -172,7 +174,7 @@ def assert_reaped(procs):
     assert procs[0].returncode is not None and not os.path.exists(f"/proc/{procs[0].pid}")  # no zombie, no orphan
 
 
-@pytest.mark.parametrize("name", ["silent", "exits", "garbage", "bad_move", "flood"])
+@pytest.mark.parametrize("name", ["silent", "exits", "garbage", "bad_move", "bad_token", "flood"])
 def test_fake_engine_fails_within_the_deadline(fake, name):
     procs = fake(name)
     t = time.monotonic()
@@ -223,15 +225,16 @@ def test_endpoint_refusals_and_failures_never_echo_the_position(make_client, fak
     caplog.set_level(logging.DEBUG)
     client = make_client()
     assert client.post("/api/analyze", json=req()).status_code == 401
-    for body in ["", "{", "[]", "{}", '{"placement": 1, "turn": "w", "castling": "-"}', "[" * 1000]:
+    extra = json.dumps({**req(), "fen": SECRET + " w KQkq - 0 1"})
+    for body in ["", "{", "[]", "{}", '{"placement": 1, "turn": "w", "castling": "-"}', "[" * 1000, extra]:
         r = client.post("/api/analyze", content=body, headers=AUTH)
         assert r.json() == {"detail": "Send placement, turn and castling as strings."} and r.status_code == 422
     assert client.post("/api/analyze", content="{" + " " * 1100 + "}", headers=AUTH).status_code == 413
     r = client.post("/api/analyze", json=req(SECRET.replace("k", "q")), headers=AUTH)
     assert r.status_code == 422 and r.json() == {"detail": "Each side needs exactly one king."}
-    fake("silent")
     monkeypatch.setattr(engine, "DEADLINE", 0.5)
-    for _ in range(2):  # the lock is released after a failure: the second one is 503 too, not 429
+    for name in ["silent", "silent", "garbage", "bad_token"]:  # the lock is released after a failure: the next one is 503 too, not 429
+        fake(name)
         r = client.post("/api/analyze", json=req(), headers=AUTH)
         assert r.status_code == 503 and r.json() == {"detail": "The engine could not analyse this position."}
     assert SECRET not in caplog.text and "/pppp" not in caplog.text

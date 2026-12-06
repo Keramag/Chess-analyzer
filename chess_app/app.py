@@ -187,9 +187,10 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
         body = await _read_body(request, MAX_REVIEW_BODY, HTTPException(413, "Request too large."))
         try:
             req = json.loads(body)
-            fields = [req[k] for k in ("placement", "turn", "castling")]
-        except (ValueError, TypeError, KeyError, RecursionError):
-            fields = None
+        except (ValueError, RecursionError):
+            req = None
+        keys = ("placement", "turn", "castling")
+        fields = [req[k] for k in keys] if isinstance(req, dict) and req.keys() == set(keys) else None
         if fields is None or not all(isinstance(f, str) for f in fields):
             raise HTTPException(422, "Send placement, turn and castling as strings.")
         refusal = check_position(*fields)

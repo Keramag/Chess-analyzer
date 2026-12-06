@@ -132,7 +132,7 @@ def _run(fen: str, deadline: float) -> tuple[list[str], str]:
                     *lines, buf = buf.split(b"\n")
                     for raw in lines:
                         line = raw.decode("ascii", "replace").strip()
-                        if line.startswith("bestmove"):
+                        if line.split(" ", 1)[0] == "bestmove":
                             return info, line
                         if line.startswith("info ") and " score " in line:
                             info.append(line)
