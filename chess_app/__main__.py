@@ -15,4 +15,5 @@ except ValueError:
     sys.exit("APP_PASSWORD_HASH is unset or malformed; set it to the output of `python -m chess_app.hashpw`. Not starting.")
 
 app = create_app(password_hash, os.environ.get("DATA_DIR", "/data"), os.environ.get("MODEL_PATH", "/app/model.onnx"))
-uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))  # one process, one worker
+# one process, one worker; no access log: it would record client-supplied paths and query strings
+uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), access_log=False)

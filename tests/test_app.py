@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from chess_app.hashpw import make_hash
 from chess_app.model import MODEL_RELEASE, PREPROCESSING
 from conftest import AUTH, MODEL_SHA256, PASSWORD
 from test_model import asymmetric_image, exif_pair, jpeg
@@ -88,6 +89,26 @@ def test_refusals_write_nothing(make_client, data_dir):
     assert os.listdir(data_dir) == []
 
 
+def post_chunked(client, data: bytes):
+    """Multipart without Content-Length (Transfer-Encoding: chunked)."""
+    body = (
+        b'--xyz\r\nContent-Disposition: form-data; name="photo"; filename="p"\r\n'
+        b"Content-Type: application/octet-stream\r\n\r\n" + data + b"\r\n--xyz--\r\n"
+    )
+    headers = {**AUTH, "Content-Type": "multipart/form-data; boundary=xyz"}
+    return client.post("/api/recognize", content=iter([body[:1000], body[1000:]]), headers=headers)
+
+
+def test_chunked_upload_is_accepted_and_capped(make_client, data_dir):
+    client = make_client()
+    upload = jpeg(asymmetric_image())
+    res = post_chunked(client, upload)
+    assert res.status_code == 200
+    assert (data_dir / f"{res.json()['id']}.jpg").read_bytes() == upload
+    assert post_chunked(client, os.urandom(15 * 1024 * 1024)).status_code == 413
+    assert len(os.listdir(data_dir)) == 2
+
+
 def test_free_space_floor(make_client, data_dir):
     res = post(make_client(min_free_bytes=10**18), jpeg(asymmetric_image()))
     assert res.status_code == 507
@@ -98,7 +119,8 @@ def test_free_space_floor(make_client, data_dir):
 def test_startup_without_password_hash_exits(tmp_path, model_path):
     env = {k: v for k, v in os.environ.items() if k != "APP_PASSWORD_HASH"}
     env.update(DATA_DIR=str(tmp_path), MODEL_PATH=model_path)
-    for value in (None, "scrypt$zz$00"):
+    good = make_hash(PASSWORD)
+    for value in (None, "scrypt$zz$00", good.replace("$", "$ ", 1), good + " ", good.upper()):
         if value:
             env["APP_PASSWORD_HASH"] = value
         proc = subprocess.run(

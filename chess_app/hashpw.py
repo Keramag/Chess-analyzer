@@ -6,6 +6,7 @@ Run as `python -m chess_app.hashpw`: reads the password from stdin, prints the A
 import hashlib
 import hmac
 import os
+import re
 import sys
 
 KEY_BYTES = 32
@@ -22,11 +23,10 @@ def make_hash(password: str) -> str:
 
 def parse_hash(value: str) -> tuple[bytes, bytes]:
     """Returns (salt, key); raises ValueError when the value is not a well-formed scrypt hash."""
-    scheme, salt_hex, key_hex = value.split("$")
-    salt, key = bytes.fromhex(salt_hex), bytes.fromhex(key_hex)
-    if scheme != "scrypt" or not salt or len(key) != KEY_BYTES:
+    m = re.fullmatch(r"scrypt\$((?:[0-9a-f]{2})+)\$([0-9a-f]{%d})" % (2 * KEY_BYTES), value)
+    if not m:
         raise ValueError("malformed password hash")
-    return salt, key
+    return bytes.fromhex(m[1]), bytes.fromhex(m[2])
 
 
 def verify(password: str, salt: bytes, key: bytes) -> bool:

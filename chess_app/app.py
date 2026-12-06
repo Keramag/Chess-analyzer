@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import os
 import shutil
 import threading
@@ -22,6 +23,7 @@ from .model import FORMATS, MODEL_RELEASE, PREPROCESSING, Recognizer, Refused, l
 MAX_BODY = 15 * 1024 * 1024
 MIN_FREE_BYTES = 5 * 1024**3
 PAGE = (Path(__file__).parent / "index.html").read_bytes()
+logging.getLogger("python_multipart").setLevel(logging.CRITICAL + 1)  # its warnings quote request bytes
 
 
 def _password(header: str | None) -> str | None:
@@ -89,14 +91,22 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
 
     @app.post("/api/recognize")
     async def recognize(request: Request):
+        too_large = HTTPException(413, "Upload too large: at most 15 MB.")
         length = request.headers.get("content-length")
-        if length is None:
-            raise HTTPException(411, "Upload length required.")
-        if not length.isdigit() or int(length) > MAX_BODY:
-            raise HTTPException(413, "Upload too large: at most 15 MB.")
+        if length is not None and (not length.isdigit() or int(length) > MAX_BODY):
+            raise too_large
+        body = bytearray()
+        async for chunk in request.stream():  # counted, so a chunked upload is capped too
+            body += chunk
+            if len(body) > MAX_BODY:
+                raise too_large
         if shutil.disk_usage(data_dir).free < min_free_bytes:
             raise HTTPException(507, "The server is out of storage space. Try again later.")
-        form = await request.form()
+
+        async def receive():
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        form = await Request(request.scope, receive).form()
         photo = form.get("photo")
         if not isinstance(photo, UploadFile):
             raise HTTPException(400, "No photo in the upload.")
