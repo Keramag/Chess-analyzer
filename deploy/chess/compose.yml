@@ -1,0 +1,15 @@
+services:
+  web:
+    image: chess:<sha>
+    restart: unless-stopped
+    networks: [apps]
+    volumes: [data:/data]
+    mem_limit: 1g
+    environment:
+      PORT: "8080"
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH}
+networks:
+  apps:
+    external: true
+volumes:
+  data:
