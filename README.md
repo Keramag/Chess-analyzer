@@ -50,6 +50,12 @@ Recognition uses ChessQ Lite (`cq-vit-s-644-v6-seed1-onnx-int8-r1`) by Joël Sey
 the PolyForm Noncommercial License 1.0.0. The weights are downloaded from Hugging Face when the
 Docker image is built (or by the tests) and are not redistributed in this repository.
 
+Analysis uses Stockfish 17, licensed under the GNU GPL v3. It is installed from Debian's
+`stockfish` package when the Docker image is built and runs as a separate program, one process per
+analysis; no Stockfish code is part of this repository. Outside Docker, point `STOCKFISH_PATH` at a
+Stockfish binary (default `/usr/games/stockfish`); the tests that need the real engine are skipped
+when there is none.
+
 ## Platforms
 
 - **Now:** mobile web app, running in the phone's browser.

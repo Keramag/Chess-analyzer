@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from .engine import EngineFailed, analyse, check_position
 from .hashpw import parse_hash, verify
 from .model import (
     FORMATS,
@@ -78,6 +79,7 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
     with open(model_path, "rb") as f:
         model_sha256 = hashlib.file_digest(f, "sha256").hexdigest()
     lock = threading.Lock()  # one decode + inference at a time: memory is the scarce resource
+    analysis_lock = threading.Lock()  # one engine at a time; taken without waiting, busy -> 429
     scrypt_slots = asyncio.Semaphore(2)  # each check takes ~16 MB before any auth succeeded: at most 2 at once, the rest wait
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -178,6 +180,29 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
         if not valid_placement(reviewed):
             raise HTTPException(422, "Invalid piece placement.")
         return {"id": rid, "correct": await run_in_threadpool(store_review, rid, reviewed)}
+
+    @app.post("/api/analyze")
+    async def analyze(request: Request):
+        # replies and logs carry fixed strings only, never the position or engine output
+        body = await _read_body(request, MAX_REVIEW_BODY, HTTPException(413, "Request too large."))
+        try:
+            req = json.loads(body)
+            fields = [req[k] for k in ("placement", "turn", "castling")]
+        except (ValueError, TypeError, KeyError, RecursionError):
+            fields = None
+        if fields is None or not all(isinstance(f, str) for f in fields):
+            raise HTTPException(422, "Send placement, turn and castling as strings.")
+        refusal = check_position(*fields)
+        if refusal:
+            raise HTTPException(422, refusal)
+        if not analysis_lock.acquire(blocking=False):  # before the threadpool: a busy server answers at once
+            raise HTTPException(429, "Another analysis is running. Try again in a moment.")
+        try:
+            return await run_in_threadpool(analyse, *fields)
+        except EngineFailed:
+            raise HTTPException(503, "The engine could not analyse this position.") from None
+        finally:
+            analysis_lock.release()
 
     @app.get("/api/stats")
     def stats():
