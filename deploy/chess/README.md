@@ -8,10 +8,10 @@ Follow `~/.local/share/metarein/_skills/metarein-publish/SKILL.md`. Photos live 
 1. Build the image from the committed tree, tagged with the short sha (never `latest`):
 
    ```bash
-   git archive --format=tar HEAD | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X POST -H 'Content-Type: application/x-tar' --data-binary @- "http://127.0.0.1:9000/api/endpoints/1/docker/build?t=chess:$(git rev-parse --short HEAD)" | tee build.log | tail -5; ! grep -q errorDetail build.log; rm -f build.log
+   (set -o pipefail; git archive --format=tar HEAD | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X POST -H 'Content-Type: application/x-tar' --data-binary @- "http://127.0.0.1:9000/api/endpoints/1/docker/build?t=chess:$(git rev-parse --short HEAD)" | jq -se 'length>0 and all(.[]; (has("error") or has("errorDetail"))|not)')
    ```
 
-   The answer is a stream: a line with `errorDetail` is a failed build even on HTTP 200; do not go on then.
+   The answer is a stream: an `error`/`errorDetail` object is a failed build even on HTTP 200. This prints `true` and exits 0 only for a clean build; otherwise do not go on.
 2. Put that tag in `image:` of `compose.yml` and commit.
 3. Update the stack. Its `Id` (this call prints the id only, never the stack's env, which holds the hash):
 
