@@ -124,6 +124,13 @@ def test_png_modes_are_still_accepted_when_shrunk(mode):
     assert fmt == "PNG" and img.mode == "RGB" and img.size == (750, 700)
 
 
+def test_transparent_pixels_keep_their_rgb_when_shrunk():
+    buf = io.BytesIO()
+    Image.new("RGBA", (1500, 1400), (30, 160, 30, 0)).save(buf, "PNG")  # fully transparent: RGB must survive, as before
+    img, _ = load_image(buf.getvalue())
+    assert img.getpixel((10, 10)) == (30, 160, 30)
+
+
 @pytest.mark.parametrize("fmt", ["PNG", "WEBP"])
 def test_big_lossless_upload_is_shrunk_before_conversion_and_keeps_exif(fmt):
     upright = asymmetric_image().resize((3000, 2000), Image.Resampling.NEAREST)
