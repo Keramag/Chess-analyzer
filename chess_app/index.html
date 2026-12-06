@@ -141,17 +141,20 @@
     $("save").disabled = true;
   }
 
+  let statsSeq = 0;
   async function loadStats() {
+    const seq = ++statsSeq;  // responses can arrive out of order: only the newest is shown
     try {
       const res = await fetch("api/stats");
       if (!res.ok) throw new Error();
       const { saved, correct } = await res.json();
+      if (seq !== statsSeq) return;
       $("stats-text").replaceChildren(...(saved === 0 ? ["No photos saved yet."] : [
         `Saved photos: ${saved}`, document.createElement("br"),
         `Model fully right: ${correct} of ${saved} (${Math.round((100 * correct) / saved)}%)`,
       ]));
     } catch {
-      $("stats-text").textContent = "Stats could not be loaded.";
+      if (seq === statsSeq) $("stats-text").textContent = "Stats could not be loaded.";
     }
   }
 
@@ -193,24 +196,31 @@
     $("saved").textContent = "";
   });
 
+  let pendingSave = null;
   $("save").addEventListener("click", async () => {
-    const id = captureId;
+    const id = captureId, sent = toPlacement(), token = {};
+    // a reply only speaks for the board it was sent from, and only the latest save drives the button
+    const current = () => captureId === id && toPlacement() === sent;
+    pendingSave = token;
     $("save").disabled = true;
     $("saved").textContent = "Saving…";
     try {
       const res = await fetch(`api/captures/${encodeURIComponent(id)}/review`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ placement: toPlacement() }),
+        body: JSON.stringify({ placement: sent }),
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      if (captureId === id) $("saved").textContent = data.correct ? "Saved." : "Saved with your corrections.";
+      if (current()) $("saved").textContent = data.correct ? "Saved." : "Saved with your corrections.";
       loadStats();
     } catch {
-      if (captureId === id) $("saved").textContent = "Could not save. Try again.";
+      if (current()) $("saved").textContent = "Could not save. Try again.";
     } finally {
-      $("save").disabled = captureId === null;
+      if (pendingSave === token) {
+        pendingSave = null;
+        $("save").disabled = captureId === null;
+      }
     }
   });
 
