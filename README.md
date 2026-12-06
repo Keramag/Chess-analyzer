@@ -2,34 +2,28 @@
 
 Point your phone at a chess board and get the position in digital form, ready for analysis.
 
-Chess Analyzer is a mobile web app. It opens the phone's camera, takes a photo or a video stream
-of a real board, recognizes which piece stands on which square, and turns that into a digital
-position. Later it will also evaluate that position with a chess engine.
+Chess Analyzer is a mobile web app. You upload or take a photo of a real board and it recognizes
+which piece stands on which square. Later it will also evaluate that position with a chess engine.
 
 ## Status
 
-Early stage. A first web app turns an uploaded board photo into a piece placement with an
-off-the-shelf model (ChessQ Lite); fine-tuning on our own photos comes next.
+Early stage. The web app turns a board photo into a piece placement with an off-the-shelf model
+(ChessQ Lite). You can correct wrong squares and save the corrected position, and the page shows
+how many saved positions the model got right.
 
 ## How it works
 
-1. **Capture.** The app asks for camera access in the phone's browser and takes a photo of the
-   board or reads a live video stream.
-2. **Recognize.** Computer-vision models find the board and identify the piece on every square.
-3. **Position.** The result becomes a standard chess position (FEN).
-4. **Evaluate** *(planned).* A chess engine scores the position and suggests the best moves.
+1. **Photo.** Choose or take a photo of the board in the phone's browser.
+2. **Recognize.** The model identifies the piece on every square and returns the placement.
+3. **Correct and save.** Fix any wrong square, then Save. The page shows the saved count and how
+   many the model had right.
 
 ## Roadmap
 
-We build it in small steps:
-
-1. Research and pick piece-recognition models; fine-tune them on board photos.
-2. Recognize a position from a single photo.
-3. Mobile web app: camera access, photo capture, show the recognized position.
-4. Live video stream instead of single photos.
-5. Position evaluation with a chess engine.
-6. Let the user check and fix a recognized position.
-7. Maybe later: a native Android app.
+1. Photo to piece placement (done).
+2. Correct the position and analyse it: side to move, castling rights, then a Stockfish
+   evaluation and best move.
+3. Maybe later: live camera or video, a native Android app.
 
 ## Run locally
 
@@ -44,7 +38,8 @@ DATA_DIR=./data MODEL_PATH=.cache/cq-vit-s-644-v6-seed1-onnx-int8-r1.onnx PORT=8
 ```
 
 Open http://localhost:8080 and sign in with any user name and that password. Each upload is kept
-in `DATA_DIR`: the original photo and a `.json` with the model's output.
+in `DATA_DIR`: the original photo and a `.json` with the model's output, plus a `.review.json`
+once you Save a correction.
 
 With Docker: `docker build -t chess .` then
 `docker run -m 1g -p 8080:8080 -e APP_PASSWORD_HASH -v chess-data:/data chess`.
