@@ -1,6 +1,6 @@
 services:
   web:
-    image: chess:20e6679
+    image: chess:cf35191
     restart: unless-stopped
     networks: [apps]
     volumes: [data:/data]
