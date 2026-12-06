@@ -2,6 +2,11 @@
 
 This file provides instructions and context for AI coding agents working on this project.
 
+## Team flow
+
+Developers never `bd close` and never push to `main`; work lands through a reviewed PR, and whoever merges closes the bead.
+
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
 
