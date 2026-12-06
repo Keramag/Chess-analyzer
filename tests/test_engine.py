@@ -137,6 +137,9 @@ def test_real_promotion():
 
 # --- fake engines: the deadline and the kill path ---
 
+# Fakes follow the UCI protocol (Meyer-Kahlen, "Description of the universal chess interface", April 2006,
+# engine-interface.txt; Stockfish wiki "UCI & Commands"): after `go` an engine sends `info ... score cp|mate <n>`
+# lines and one `bestmove <move>` or `bestmove (none)`. They skip uciok/readyok because _run never waits for them.
 FAKES = {
     "silent": "exec sleep 60\n",
     "exits": "exit 0\n",
