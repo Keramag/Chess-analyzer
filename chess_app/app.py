@@ -86,7 +86,11 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
         }
         tmp = os.path.join(data_dir, f".{rid}.json.tmp")
         _write(tmp, json.dumps(record).encode())
-        os.replace(tmp, os.path.join(data_dir, f"{rid}.json"))  # the .json is the completion marker: last
+        try:
+            # the .json is the completion marker, written last; link() is atomic and never replaces one
+            os.link(tmp, os.path.join(data_dir, f"{rid}.json"))
+        finally:
+            os.unlink(tmp)
         return result
 
     @app.post("/api/recognize")

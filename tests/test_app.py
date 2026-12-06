@@ -4,10 +4,14 @@ import json
 import os
 import subprocess
 import sys
+import uuid
+from datetime import datetime
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
+import chess_app.app as app_module
 from chess_app.hashpw import make_hash
 from chess_app.model import MODEL_RELEASE, PREPROCESSING
 from conftest import AUTH, MODEL_SHA256, PASSWORD
@@ -107,6 +111,27 @@ def test_chunked_upload_is_accepted_and_capped(make_client, data_dir):
     assert (data_dir / f"{res.json()['id']}.jpg").read_bytes() == upload
     assert post_chunked(client, os.urandom(15 * 1024 * 1024)).status_code == 413
     assert len(os.listdir(data_dir)) == 2
+
+
+def test_existing_record_is_never_rewritten(make_client, data_dir, monkeypatch):
+    client = make_client()
+    first = post(client, jpeg(asymmetric_image()))
+    assert first.status_code == 200
+    rid = first.json()["id"]
+    marker = data_dir / f"{rid}.json"
+    before = marker.read_bytes()
+
+    class FixedClock:
+        @staticmethod
+        def now(tz):
+            return datetime.strptime(rid[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=tz)
+
+    monkeypatch.setattr(app_module, "datetime", FixedClock)
+    monkeypatch.setattr(app_module.uuid, "uuid4", lambda: uuid.UUID(rid[17:]))
+    with pytest.raises(FileExistsError):  # same id, other extension: the photo lands, the marker must not
+        post(client, encode(asymmetric_image(), "PNG"))
+    assert marker.read_bytes() == before
+    assert not [n for n in os.listdir(data_dir) if n.endswith(".tmp")]
 
 
 def test_free_space_floor(make_client, data_dir):
