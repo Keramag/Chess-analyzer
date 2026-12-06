@@ -114,3 +114,24 @@ def test_exif_orientation_is_applied():
     assert np.abs(ta - tb).mean() < 0.02  # JPEG tolerance
     unrotated = preprocess(Image.open(io.BytesIO(b)).convert("RGB"))
     assert np.abs(ta - unrotated).mean() > 0.5  # the tag mattered
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "LA", "P", "RGBA", "I;16"])
+def test_png_modes_are_still_accepted_when_shrunk(mode):
+    buf = io.BytesIO()
+    Image.new("RGB", (1500, 1400), (30, 160, 30)).convert(mode).save(buf, "PNG") if mode != "I;16" else Image.new("I;16", (1500, 1400)).save(buf, "PNG")
+    img, fmt = load_image(buf.getvalue())
+    assert fmt == "PNG" and img.mode == "RGB" and img.size == (750, 700)
+
+
+@pytest.mark.parametrize("fmt", ["PNG", "WEBP"])
+def test_big_lossless_upload_is_shrunk_before_conversion_and_keeps_exif(fmt):
+    upright = asymmetric_image().resize((3000, 2000), Image.Resampling.NEAREST)
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    upright.transpose(Image.Transpose.ROTATE_90).save(buf, fmt, exif=exif.tobytes())
+    img, got = load_image(buf.getvalue())
+    assert got == fmt and min(img.size) < 2 * 644 and img.size[1] < img.size[0]  # reduced, then turned upright
+    ref = preprocess(upright.resize(img.size, Image.Resampling.NEAREST))
+    assert np.abs(preprocess(img) - ref).mean() < 0.02
