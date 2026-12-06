@@ -32,6 +32,17 @@
   #palette .empty { font-size: .9rem; }
   #fen { flex: 1; min-width: 0; min-height: 44px; font: .95rem ui-monospace, monospace; padding: .4rem; }
   #save { font-weight: 600; }
+  /* outside "Correct position" the squares are disabled but must not look faded */
+  #board button.sq:disabled { opacity: 1; cursor: default; }
+  /* best move: a dashed outline, a shape cue unlike the solid selection ring */
+  #board button.sq.mark { outline: 3px dashed #000; outline-offset: -6px; }
+  fieldset { border: 1px solid #888; border-radius: .5rem; margin: .75rem 0; padding: .25rem .75rem .5rem; min-width: 0; }
+  legend { font-weight: 600; padding: 0 .25rem; }
+  label.opt { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+  label.opt input { width: 1.25rem; height: 1.25rem; margin: 0; }
+  label.opt:has(input:disabled) { color: #767676; cursor: default; }
+  .help { margin: .25rem 0; font-size: .9rem; color: #444; }
+  #analysis { min-height: 1.4em; font-weight: 600; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -48,20 +59,44 @@
     <button type="button" id="flip">Flip board</button>
   </div>
   <div id="board" role="group"></div>
-  <p id="hint">Tap a square, then the piece that belongs there.</p>
-  <div id="palette" role="group" aria-label="Set the selected square"></div>
-  <label for="fen">Piece placement (FEN)</label>
+  <div class="row">
+    <button type="button" id="correct" aria-expanded="false" aria-controls="tools">Correct position</button>
+  </div>
+  <div id="tools" hidden>
+    <p id="hint">Tap a square, then the piece that belongs there.</p>
+    <div id="palette" role="group" aria-label="Set the selected square"></div>
+    <div class="row">
+      <button type="button" id="rotate">Rotate position 180°</button>
+    </div>
+    <div class="row">
+      <button type="button" id="save" disabled>Save</button>
+      <span id="saved" aria-live="polite"></span>
+    </div>
+  </div>
+  <fieldset id="turn">
+    <legend>Side to move</legend>
+    <div class="row">
+      <label class="opt"><input type="radio" name="turn" value="w" checked> White</label>
+      <label class="opt"><input type="radio" name="turn" value="b"> Black</label>
+    </div>
+  </fieldset>
+  <fieldset id="castling" aria-describedby="castling-help">
+    <legend>Castling rights</legend>
+    <p id="castling-help" class="help">Clear a right if the king or that rook has moved, even if it returned.</p>
+    <label class="opt"><input type="checkbox" value="K"> White king-side</label>
+    <label class="opt"><input type="checkbox" value="Q"> White queen-side</label>
+    <label class="opt"><input type="checkbox" value="k"> Black king-side</label>
+    <label class="opt"><input type="checkbox" value="q"> Black queen-side</label>
+  </fieldset>
+  <label for="fen">Position (FEN)</label>
   <div class="row">
     <input id="fen" readonly>
     <button type="button" id="copy">Copy</button>
   </div>
   <div class="row">
-    <button type="button" id="rotate">Rotate position 180°</button>
+    <button type="button" id="analyse">Analyse</button>
   </div>
-  <div class="row">
-    <button type="button" id="save" disabled>Save</button>
-    <span id="saved" aria-live="polite"></span>
-  </div>
+  <p id="analysis" aria-live="polite"></p>
 </section>
 
 <section id="stats">
@@ -78,6 +113,17 @@
   const $ = (id) => document.getElementById(id);
   // squares[0..63]: rank 8 first, each rank a..h; "." = empty
   let squares = null, captureId = null, whiteBottom = true, selected = -1;
+  // editing: the correction tools are shown; marks: square indexes of the best move (from, to)
+  let editing = false, marks = [], analysisSeq = 0;
+  const NETWORK_ERROR = "Network error. Check your connection and try again.";
+  const PROMOTIONS = { q: "queen", r: "rook", b: "bishop", n: "knight" };
+  // right -> [king square, king, rook square, rook]
+  const HOMES = { K: [60, "K", 63, "R"], Q: [60, "K", 56, "R"], k: [4, "k", 7, "r"], q: [4, "k", 0, "r"] };
+  const possible = (right) => { const [ks, k, rs, r] = HOMES[right]; return squares[ks] === k && squares[rs] === r; };
+  const rights = () => [...$("castling").querySelectorAll("input")];
+  const turn = () => document.querySelector("input[name=turn]:checked").value;
+  const castling = () => rights().filter((c) => c.checked).map((c) => c.value).join("") || "-";
+  const index = (sq) => (8 - +sq[1]) * 8 + "abcdefgh".indexOf(sq[0]);
 
   const toPlacement = () =>
     [0, 1, 2, 3, 4, 5, 6, 7].map((r) => squares.slice(r * 8, r * 8 + 8).join("").replace(/\.+/g, (m) => m.length)).join("/");
@@ -91,8 +137,11 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "sq " + ((r + f) % 2 ? "dark" : "light");
-      b.setAttribute("aria-label", `${name}, ${pieceName(p)}`);
-      b.setAttribute("aria-pressed", String(i === selected));
+      const mark = marks.indexOf(i);
+      if (mark >= 0) b.classList.add("mark");
+      b.setAttribute("aria-label", `${name}, ${pieceName(p)}${mark < 0 ? "" : mark ? ", best move to" : ", best move from"}`);
+      b.disabled = !editing;  // squares only select while the tools are shown
+      if (editing) b.setAttribute("aria-pressed", String(i === selected));
       b.textContent = p === "." ? "" : glyph(p);
       // coordinates sit inside the edge squares, so they turn with the board on Flip
       if (col === 0) b.append(coord("rank", 8 - r));
@@ -103,8 +152,19 @@
     const side = whiteBottom ? "White" : "Black";
     board.setAttribute("aria-label", `Board, ${side.toLowerCase()} at the bottom`);
     $("side").textContent = `${side} at the bottom`;
-    $("fen").value = toPlacement();
+    // only ever unticks: a right the user cleared, or one that became impossible, is never re-ticked here
+    for (const c of rights()) {
+      c.disabled = !possible(c.value);
+      if (c.disabled) c.checked = false;
+    }
+    $("fen").value = `${toPlacement()} ${turn()} ${castling()} - 0 1`;
     for (const b of $("palette").children) b.disabled = selected < 0;
+  }
+
+  function clearAnalysis() {
+    analysisSeq++;  // a reply to an older request is discarded
+    marks = [];
+    $("analysis").textContent = "";
   }
 
   function coord(cls, text) {
@@ -126,6 +186,7 @@
     b.addEventListener("click", () => {
       if (selected < 0) return;
       squares[selected] = p;  // the selection stays, so a second tap can correct it
+      clearAnalysis();
       render();
       $("saved").textContent = "";
     });
@@ -135,10 +196,20 @@
   function clearResult() {
     squares = captureId = null;
     selected = -1;
+    setEditing(false);
+    clearAnalysis();
     $("result").hidden = true;
     $("fen").value = "";
     $("saved").textContent = "";
     $("save").disabled = true;
+  }
+
+  function setEditing(on) {
+    editing = on;
+    if (!on) selected = -1;
+    $("tools").hidden = !on;
+    $("correct").textContent = on ? "Done" : "Correct position";
+    $("correct").setAttribute("aria-expanded", String(on));
   }
 
   let statsSeq = 0;
@@ -174,13 +245,15 @@
       squares = [...data.placement.replace(/\d/g, (n) => ".".repeat(+n)).replace(/\//g, "")];
       captureId = data.id;
       whiteBottom = data.orientation !== "black";
+      document.querySelector("input[name=turn][value=w]").checked = true;
+      for (const c of rights()) c.checked = possible(c.value);  // defaults once per capture, never in render()
       render();
       $("result").hidden = false;
       $("save").disabled = false;
       $("status").textContent = "Done.";
     } catch (err) {
       $("status").textContent = "";
-      $("error").textContent = err instanceof TypeError ? "Network error. Check your connection and try again." : err.message;
+      $("error").textContent = err instanceof TypeError ? NETWORK_ERROR : err.message;
     } finally {
       e.target.disabled = false;
       e.target.value = "";
@@ -188,12 +261,62 @@
   });
 
   $("flip").addEventListener("click", () => { whiteBottom = !whiteBottom; render(); });
+  $("correct").addEventListener("click", () => { setEditing(!editing); render(); });
+  for (const id of ["turn", "castling"]) $(id).addEventListener("change", () => { clearAnalysis(); render(); });
 
   $("rotate").addEventListener("click", () => {
     squares.reverse();
     if (selected >= 0) selected = 63 - selected;  // the selection stays on the same piece
+    clearAnalysis();
     render();
     $("saved").textContent = "";
+  });
+
+  function verdict(d) {
+    if (d.terminal === "stalemate") return "Stalemate: a draw.";
+    if (d.terminal) return `Checkmate: ${d.winner === "white" ? "White" : "Black"} wins.`;
+    const { kind, value } = d.score;  // from White's point of view
+    const side = value > 0 ? "White" : "Black";
+    if (kind === "mate") return `${side} mates in ${Math.abs(value)}.`;
+    if (Math.abs(value) < 20) return "The position is equal.";
+    return `${side} is better by ${(Math.abs(value) / 100).toFixed(1)} pawns.`;
+  }
+
+  function bestMove({ from, to, promotion }) {
+    const p = squares[index(from)].toUpperCase();
+    let s = `Best move: ${NAMES[p] || "piece"} ${from} → ${to}`;
+    if (p === "K" && Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2) s += " (castles)";
+    if (promotion) s += `, promotes to ${PROMOTIONS[promotion]}`;
+    return s;
+  }
+
+  $("analyse").addEventListener("click", async () => {
+    clearAnalysis();
+    render();  // drops the previous marks at once
+    const seq = analysisSeq;
+    $("analyse").disabled = true;  // the server runs one analysis at a time
+    $("analysis").textContent = "Analysing…";
+    try {
+      const res = await fetch("api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ placement: toPlacement(), turn: turn(), castling: castling() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (seq !== analysisSeq) return;
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Analysis failed (${res.status}).`);
+      const lines = [verdict(data)];
+      if (data.best) {
+        lines.push(document.createElement("br"), bestMove(data.best));
+        marks = [index(data.best.from), index(data.best.to)];
+      }
+      $("analysis").replaceChildren(...lines);
+      render();
+    } catch (err) {
+      if (seq === analysisSeq) $("analysis").textContent = err instanceof TypeError ? NETWORK_ERROR : err.message;
+    } finally {
+      $("analyse").disabled = false;
+    }
   });
 
   let pendingSave = null;
