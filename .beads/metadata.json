@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "chess",
+  "project_id": "2610c760-efb2-46e1-8ea1-8311092bb571"
+}
