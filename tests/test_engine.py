@@ -10,7 +10,7 @@ import chess_app.app as app_module
 from chess_app import engine
 from chess_app.engine import EngineFailed, analyse, attackers, board, check_position
 from conftest import AUTH
-from test_model import START
+from test_model import START, asymmetric_image, jpeg
 
 
 def ok(placement, turn="w", castling="-"):
@@ -254,5 +254,19 @@ def test_endpoint_busy(make_client, monkeypatch):
     monkeypatch.setattr(app_module, "analyse", nested)
     assert client.post("/api/analyze", json=req(), headers=AUTH).json() == {"nested": True}
     assert inner[0].status_code == 429
-    assert inner[0].json() == {"detail": "Another analysis is running. Try again in a moment."}
+    assert inner[0].json() == {"detail": "The server is busy. Try again in a moment."}
     assert client.post("/api/analyze", json=req(), headers=AUTH).json() == {"nested": True}  # released
+
+
+def test_analysis_is_refused_while_a_recognition_runs(make_client, monkeypatch):
+    client = make_client()
+    inner = []
+    real = app_module.preprocess
+
+    def nested(img):  # runs in the threadpool while recognition holds the shared lock
+        inner.append(client.post("/api/analyze", json=req(), headers=AUTH))
+        return real(img)
+
+    monkeypatch.setattr(app_module, "preprocess", nested)
+    r = client.post("/api/recognize", files={"photo": ("a.jpg", jpeg(asymmetric_image()), "image/jpeg")}, headers=AUTH)
+    assert r.status_code == 200 and inner[0].status_code == 429

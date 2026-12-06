@@ -9,7 +9,7 @@ import onnxruntime as ort
 from PIL import Image, ImageOps
 
 MODEL_RELEASE = "cq-vit-s-644-v6-seed1-onnx-int8-r1"
-PREPROCESSING = "pillow-bilinear-exif-applied-v1"
+PREPROCESSING = "pillow-bilinear-exif-applied-v2"  # v2: PNG/WebP are box-reduced before the resize, as JPEG is drafted
 SIZE = 644
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -37,6 +37,10 @@ def load_image(data: bytes) -> tuple[Image.Image, str]:
             raise Refused(413, "Image too large: at most 50 megapixels.")
         if fmt == "JPEG":
             img.draft("RGB", (SIZE, SIZE))  # decode a big JPEG at a reduced scale
+        else:  # PNG/WebP decode in full: shrink at once so the transpose and convert copies are small (info/EXIF is kept)
+            if img.mode not in ("L", "RGB"):
+                img = img.convert("RGB")  # as before; reduce() would premultiply alpha, and refuses palette/1-bit/16-bit
+            img = img.reduce(max(1, min(img.size) // SIZE))
         return ImageOps.exif_transpose(img).convert("RGB"), fmt
     except Image.DecompressionBombError:
         raise Refused(413, "Image too large: at most 50 megapixels.") from None

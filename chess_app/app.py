@@ -78,8 +78,9 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
     recognizer = Recognizer(model_path)
     with open(model_path, "rb") as f:
         model_sha256 = hashlib.file_digest(f, "sha256").hexdigest()
-    lock = threading.Lock()  # one decode + inference at a time: memory is the scarce resource
-    analysis_lock = threading.Lock()  # one engine at a time; taken without waiting, busy -> 429
+    # one decode + inference OR one engine at a time: memory is the scarce resource (a 48 MP photo beside Stockfish
+    # peaked near the 1 GiB limit); recognition waits for it, an analysis takes it without waiting, busy -> 429
+    lock = threading.Lock()
     scrypt_slots = asyncio.Semaphore(2)  # each check takes ~16 MB before any auth succeeded: at most 2 at once, the rest wait
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -196,14 +197,14 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
         refusal = check_position(*fields)
         if refusal:
             raise HTTPException(422, refusal)
-        if not analysis_lock.acquire(blocking=False):  # before the threadpool: a busy server answers at once
-            raise HTTPException(429, "Another analysis is running. Try again in a moment.")
+        if not lock.acquire(blocking=False):  # before the threadpool: a busy server answers at once
+            raise HTTPException(429, "The server is busy. Try again in a moment.")
         try:
             return await run_in_threadpool(analyse, *fields)
         except EngineFailed:
             raise HTTPException(503, "The engine could not analyse this position.") from None
         finally:
-            analysis_lock.release()
+            lock.release()
 
     @app.get("/api/stats")
     def stats():
