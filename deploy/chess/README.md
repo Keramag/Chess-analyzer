@@ -1,0 +1,25 @@
+# Deploying the chess app
+
+Stack `chess`, service `web`, container `chess-web-1`, port 8080, route name `chess` (reuse it: the VM allows 5 hostnames ever).
+Follow `~/.local/share/metarein/_skills/metarein-publish/SKILL.md`. Photos live in the volume `chess_data`, which is NOT in the team's backup: a VM replacement loses it.
+
+## Redeploy
+
+1. Build the image from the committed tree, tagged with the short sha (never `latest`):
+
+   ```bash
+   git archive --format=tar HEAD | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X POST -H 'Content-Type: application/x-tar' --data-binary @- "http://127.0.0.1:9000/api/endpoints/1/docker/build?t=chess:$(git rev-parse --short HEAD)" | tail -5
+   ```
+
+2. Put that tag in `image:` of `compose.yml` and commit.
+3. Update the stack (find its `Id` with `GET /api/stacks`). The password hash is computed from the stash on stdin and goes only into the stack env value `APP_PASSWORD_HASH`; it is never written to a file or printed:
+
+   ```bash
+   export HASH=$(kv get secrets/$METAREIN_TEAM/chess-app-password | python -m chess_app.hashpw)   # env, not argv: ps cannot see it
+   jq -n --rawfile c deploy/chess/compose.yml '{stackFileContent:$c, env:[{name:"APP_PASSWORD_HASH",value:$ENV.HASH}], prune:true, pullImage:false}' | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X PUT -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:9000/api/stacks/<Id>?endpointId=1' -o /dev/null
+   ```
+
+   Run it from the repo root so `chess_app` imports. The first create is the same body, `POST /api/stacks/create/standalone/string?endpointId=1` with `name:"chess"`.
+4. Wait for stack `Status` 1 and container `chess-web-1` running; the route (`metarein-runner apps set chess chess-web-1:8080`) stays.
+
+To change the password: store a new one under `chess-app-password` through the owner's intake link, then repeat step 3.
