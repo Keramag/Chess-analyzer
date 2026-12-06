@@ -37,10 +37,6 @@ def load_image(data: bytes) -> tuple[Image.Image, str]:
             raise Refused(413, "Image too large: at most 50 megapixels.")
         if fmt == "JPEG":
             img.draft("RGB", (SIZE, SIZE))  # decode a big JPEG at a reduced scale
-        else:  # PNG/WebP decode in full: shrink at once so the transpose and convert copies are small (info/EXIF is kept)
-            if img.mode not in ("L", "LA", "RGB", "RGBA"):
-                img = img.convert("RGB")  # reduce() refuses palette, 1-bit and 16-bit modes
-            img = img.reduce(max(1, min(img.size) // SIZE))
         return ImageOps.exif_transpose(img).convert("RGB"), fmt
     except Image.DecompressionBombError:
         raise Refused(413, "Image too large: at most 50 megapixels.") from None
