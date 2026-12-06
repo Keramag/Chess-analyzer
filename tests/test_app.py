@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -15,7 +16,7 @@ import chess_app.app as app_module
 from chess_app.hashpw import make_hash
 from chess_app.model import MODEL_RELEASE, PREPROCESSING
 from conftest import AUTH, MODEL_SHA256, PASSWORD
-from test_model import asymmetric_image, exif_pair, jpeg
+from test_model import START, asymmetric_image, exif_pair, jpeg
 
 ROOT = Path(__file__).parent.parent
 
@@ -139,6 +140,79 @@ def test_free_space_floor(make_client, data_dir):
     assert res.status_code == 507
     assert "storage" in res.json()["detail"]
     assert os.listdir(data_dir) == []
+
+
+def one_square_changed(p: str) -> str:
+    rank = re.sub("[1-8]", lambda m: "." * int(m[0]), p.split("/")[0])
+    rank = ("Q" if rank[0] != "Q" else ".") + rank[1:]
+    return "/".join([re.sub(r"\.+", lambda m: str(len(m[0])), rank)] + p.split("/")[1:])
+
+
+def save(client, rid: str, placement, headers=AUTH):
+    return client.put(f"/api/captures/{rid}/review", json={"placement": placement}, headers=headers)
+
+
+def snapshot(data_dir) -> dict:
+    return {n: (data_dir / n).read_bytes() for n in os.listdir(data_dir)}
+
+
+def test_review_saves_and_scores(make_client, data_dir):
+    client = make_client()
+    res = post(client, jpeg(asymmetric_image()))
+    rid, model = res.json()["id"], res.json()["placement"]
+    before = snapshot(data_dir)
+    review = data_dir / f"{rid}.review.json"
+
+    res = save(client, rid, model)
+    assert res.status_code == 200 and res.json() == {"id": rid, "correct": True}
+    record = json.loads(review.read_text())
+    assert set(record) == {"id", "reviewed", "placement", "model_placement", "correct"}
+    assert record["id"] == rid and record["placement"] == record["model_placement"] == model
+    assert record["correct"] is True and record["reviewed"].endswith("+00:00")
+
+    fixed = one_square_changed(model)
+    assert save(client, rid, fixed).json() == {"id": rid, "correct": False}
+    record = json.loads(review.read_text())
+    assert record["placement"] == fixed and record["model_placement"] == model and record["correct"] is False
+    # client-sent correct is ignored
+    res = client.put(f"/api/captures/{rid}/review", json={"placement": fixed, "correct": True}, headers=AUTH)
+    assert res.json()["correct"] is False
+
+    assert save(client, rid, model).json()["correct"] is True  # last save wins
+    assert json.loads(review.read_text())["correct"] is True
+    after = snapshot(data_dir)
+    assert after.pop(f"{rid}.review.json") and after == before  # photo and model record byte-identical
+
+
+def test_review_refusals_write_nothing(make_client, data_dir):
+    client = make_client()
+    rid = post(client, jpeg(asymmetric_image())).json()["id"]
+    before = snapshot(data_dir)
+    other = "20260101T000000Z-" + "0" * 32  # well-formed, never captured
+    for bad in [other, rid.upper(), rid + "x", "..", "../" + rid, "..%2F..%2Fetc", rid[:-1] + "%2F", "%2e%2e"]:
+        res = save(client, bad, START)
+        assert res.status_code == 404, bad
+        assert bad not in res.text
+    for body in ["", "{", "[]", '"x"', "{}", '{"placement": 1}', '{"placement": "8/8"}', "[" * 1000, '{"placement": "' + START + ' "}']:
+        res = client.put(f"/api/captures/{rid}/review", content=body, headers=AUTH)
+        assert res.status_code == 422, body
+        assert res.json() == {"detail": "Invalid piece placement."}
+    assert save(client, rid, START + " " * 1100).status_code == 413
+    chunked = client.put(f"/api/captures/{rid}/review", content=iter([b"{" + b" " * 800, b" " * 800 + b"}"]), headers=AUTH)
+    assert chunked.status_code == 413
+    assert save(client, rid, START, headers={}).status_code == 401
+    assert snapshot(data_dir) == before
+
+
+def test_stats(make_client):
+    client = make_client()
+    assert client.get("/api/stats", headers=AUTH).json() == {"saved": 0, "correct": 0}
+    a, b = (post(client, jpeg(asymmetric_image())).json() for _ in range(2))
+    for p in (one_square_changed(a["placement"]), a["placement"], one_square_changed(a["placement"])):
+        assert save(client, a["id"], p).status_code == 200
+    assert save(client, b["id"], b["placement"]).status_code == 200
+    assert client.get("/api/stats", headers=AUTH).json() == {"saved": 2, "correct": 1}
+    assert client.get("/api/stats").status_code == 401
 
 
 def test_startup_without_password_hash_exits(tmp_path, model_path):

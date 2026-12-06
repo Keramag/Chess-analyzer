@@ -5,7 +5,40 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from chess_app.model import PIECES, load_image, orientation, placement, preprocess
+from chess_app.model import PIECES, load_image, orientation, placement, preprocess, valid_placement
+
+START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+
+
+@pytest.mark.parametrize("s", ["8/8/8/8/8/8/8/8", START, "P6p/8/8/8/8/8/8/8", "KK6/8/8/8/8/8/8/PPPPPPPP"])
+def test_valid_placement_accepts(s):
+    assert valid_placement(s)
+
+
+@pytest.mark.parametrize(
+    "s",
+    [
+        "8/8/8/8/8/8/8",  # 7 ranks
+        "8/8/8/8/8/8/8/8/8",  # 9 ranks
+        "7/8/8/8/8/8/8/8",  # sums to 7
+        "P7p/8/8/8/8/8/8/8",  # sums to 9
+        "44/8/8/8/8/8/8/8",  # adjacent digits
+        "P34/8/8/8/8/8/8/8",
+        "08/8/8/8/8/8/8/8",
+        "0/8/8/8/8/8/8/8",
+        "9/8/8/8/8/8/8/8",
+        "X7/8/8/8/8/8/8/8",  # foreign letter
+        START + " ",
+        START + "\n",
+        "",
+        "8//8/8/8/8/8/8",
+        "٨/8/8/8/8/8/8/8",  # Arabic-Indic eight
+        None,
+        8,
+    ],
+)
+def test_valid_placement_refuses(s):
+    assert not valid_placement(s)
 
 
 def logits_for(board: list[str]) -> np.ndarray:

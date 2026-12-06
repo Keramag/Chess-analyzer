@@ -7,19 +7,31 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 30rem; padding: 1rem; font: 1rem/1.4 system-ui, sans-serif; color: #111; }
+  /* 8 squares of 44 px need 352 px: at 360 px only 4 px of side padding are left */
+  @media (max-width: 400px) { body { padding: 1rem 4px; } }
   h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.1rem; margin: 1.5rem 0 .4rem; }
   label { display: block; font-weight: 600; margin-bottom: .4rem; }
   input[type=file] { max-width: 100%; font: inherit; }
   input[type=file]::file-selector-button, button { min-height: 44px; min-width: 44px; padding: .5rem 1rem; font: inherit; border: 1px solid #444; border-radius: .5rem; background: #f2f2f2; color: #111; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
   #status { min-height: 1.4em; }
   #error { color: #b00020; min-height: 1.4em; }
-  #board { display: grid; grid-template-columns: 1.4rem repeat(8, 1fr); width: 100%; margin: 1rem 0 .5rem; user-select: none; }
-  .sq { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: min(8vw, 2.4rem); line-height: 1; }
+  #board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; margin: 1rem 0 .5rem; user-select: none; }
+  #board button.sq { position: relative; aspect-ratio: 1; min-height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: min(8vw, 2.4rem); line-height: 1; color: #111; }
   .light { background: #f0d9b5; }
   .dark { background: #b58863; }
-  .lbl { display: flex; align-items: center; justify-content: center; font-size: .8rem; color: #444; }
-  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  /* selection: a thick black ring with a white inner ring, visible on both square colours */
+  #board button.sq[aria-pressed=true] { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px #000; z-index: 1; }
+  .coord { position: absolute; font-size: .65rem; line-height: 1; color: #222; }
+  .rank { top: 2px; left: 3px; }
+  .file { bottom: 2px; right: 3px; }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
+  #palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: .5rem 0; }
+  #palette button { padding: 0; font-size: 1.6rem; line-height: 1; }
+  #palette .empty { font-size: .9rem; }
   #fen { flex: 1; min-width: 0; min-height: 44px; font: .95rem ui-monospace, monospace; padding: .4rem; }
+  #save { font-weight: 600; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -31,54 +43,125 @@
 <p id="error" role="alert"></p>
 
 <section id="result" hidden>
-  <div id="board" role="img"></div>
   <div class="row">
     <span id="side"></span>
     <button type="button" id="flip">Flip board</button>
   </div>
+  <div id="board" role="group"></div>
+  <p id="hint">Tap a square, then the piece that belongs there.</p>
+  <div id="palette" role="group" aria-label="Set the selected square"></div>
   <label for="fen">Piece placement (FEN)</label>
   <div class="row">
     <input id="fen" readonly>
     <button type="button" id="copy">Copy</button>
   </div>
+  <div class="row">
+    <button type="button" id="rotate">Rotate position 180°</button>
+  </div>
+  <div class="row">
+    <button type="button" id="save" disabled>Save</button>
+    <span id="saved" aria-live="polite"></span>
+  </div>
+</section>
+
+<section id="stats">
+  <h2>Stats</h2>
+  <p id="stats-text">Loading…</p>
 </section>
 
 <script>
   const GLYPHS = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+  const NAMES = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" };
+  const pieceName = (p) => p === "." ? "empty" : `${p === p.toUpperCase() ? "white" : "black"} ${NAMES[p.toUpperCase()]}`;
+  // U+FE0E: text glyph, not the emoji pawn some phones draw
+  const glyph = (p) => GLYPHS[p] + "︎";
   const $ = (id) => document.getElementById(id);
-  let placement = "", whiteBottom = true;
+  // squares[0..63]: rank 8 first, each rank a..h; "." = empty
+  let squares = null, captureId = null, whiteBottom = true, selected = -1;
 
-  function cell(cls, text) {
-    const d = document.createElement("div");
-    d.className = cls;
-    d.textContent = text;
-    return d;
-  }
+  const toPlacement = () =>
+    [0, 1, 2, 3, 4, 5, 6, 7].map((r) => squares.slice(r * 8, r * 8 + 8).join("").replace(/\.+/g, (m) => m.length)).join("/");
 
   function render() {
-    // rows[0] is rank 8, each row a..h; "." = empty
-    const rows = placement.split("/").map((r) => [...r.replace(/\d/g, (n) => ".".repeat(+n))]);
     const order = whiteBottom ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
     const board = $("board");
     board.replaceChildren();
-    for (const r of order) {
-      board.append(cell("lbl", 8 - r));
-      for (const f of order) {
-        const p = rows[r][f];
-        // U+FE0E: text glyph, not the emoji pawn some phones draw
-        board.append(cell("sq " + ((r + f) % 2 ? "dark" : "light"), p === "." ? "" : GLYPHS[p] + "︎"));
-      }
-    }
-    board.append(cell("lbl", ""));
-    for (const f of order) board.append(cell("lbl", "abcdefgh"[f]));
+    order.forEach((r, row) => order.forEach((f, col) => {
+      const i = r * 8 + f, p = squares[i], name = "abcdefgh"[f] + (8 - r);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sq " + ((r + f) % 2 ? "dark" : "light");
+      b.setAttribute("aria-label", `${name}, ${pieceName(p)}`);
+      b.setAttribute("aria-pressed", String(i === selected));
+      b.textContent = p === "." ? "" : glyph(p);
+      // coordinates sit inside the edge squares, so they turn with the board on Flip
+      if (col === 0) b.append(coord("rank", 8 - r));
+      if (row === 7) b.append(coord("file", "abcdefgh"[f]));
+      b.addEventListener("click", () => { selected = i; render(); });
+      board.append(b);
+    }));
     const side = whiteBottom ? "White" : "Black";
-    board.setAttribute("aria-label", `Board, ${side.toLowerCase()} at the bottom: ${placement}`);
+    board.setAttribute("aria-label", `Board, ${side.toLowerCase()} at the bottom`);
     $("side").textContent = `${side} at the bottom`;
+    $("fen").value = toPlacement();
+    for (const b of $("palette").children) b.disabled = selected < 0;
+  }
+
+  function coord(cls, text) {
+    const s = document.createElement("span");
+    s.className = "coord " + cls;
+    s.setAttribute("aria-hidden", "true");
+    s.textContent = text;
+    return s;
+  }
+
+  for (const p of [..."KQRBNPkqrbnp", "."]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p === "." ? "Empty" : glyph(p);
+    if (p === ".") b.className = "empty";
+    else b.setAttribute("aria-label", pieceName(p));
+    b.title = pieceName(p);
+    b.disabled = true;
+    b.addEventListener("click", () => {
+      if (selected < 0) return;
+      squares[selected] = p;  // the selection stays, so a second tap can correct it
+      render();
+      $("saved").textContent = "";
+    });
+    $("palette").append(b);
+  }
+
+  function clearResult() {
+    squares = captureId = null;
+    selected = -1;
+    $("result").hidden = true;
+    $("fen").value = "";
+    $("saved").textContent = "";
+    $("save").disabled = true;
+  }
+
+  let statsSeq = 0;
+  async function loadStats() {
+    const seq = ++statsSeq;  // responses can arrive out of order: only the newest is shown
+    try {
+      const res = await fetch("api/stats");
+      if (!res.ok) throw new Error();
+      const { saved, correct } = await res.json();
+      if (seq !== statsSeq) return;
+      $("stats-text").replaceChildren(...(saved === 0 ? ["No photos saved yet."] : [
+        `Saved photos: ${saved}`, document.createElement("br"),
+        `Model fully right: ${correct} of ${saved} (${Math.round((100 * correct) / saved)}%)`,
+      ]));
+    } catch {
+      if (seq === statsSeq) $("stats-text").textContent = "Stats could not be loaded.";
+    }
   }
 
   $("photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    clearResult();  // before the upload: a failed recognition must leave no saveable board
     $("error").textContent = "";
     $("status").textContent = "Recognizing…";
     e.target.disabled = true;
@@ -88,11 +171,12 @@
       const res = await fetch("api/recognize", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Recognition failed (${res.status}).`);
-      placement = data.placement;
+      squares = [...data.placement.replace(/\d/g, (n) => ".".repeat(+n)).replace(/\//g, "")];
+      captureId = data.id;
       whiteBottom = data.orientation !== "black";
-      $("fen").value = placement;
       render();
       $("result").hidden = false;
+      $("save").disabled = false;
       $("status").textContent = "Done.";
     } catch (err) {
       $("status").textContent = "";
@@ -105,6 +189,41 @@
 
   $("flip").addEventListener("click", () => { whiteBottom = !whiteBottom; render(); });
 
+  $("rotate").addEventListener("click", () => {
+    squares.reverse();
+    if (selected >= 0) selected = 63 - selected;  // the selection stays on the same piece
+    render();
+    $("saved").textContent = "";
+  });
+
+  let pendingSave = null;
+  $("save").addEventListener("click", async () => {
+    const id = captureId, sent = toPlacement(), token = {};
+    // a reply only speaks for the board it was sent from, and only the latest save drives the button
+    const current = () => captureId === id && toPlacement() === sent;
+    pendingSave = token;
+    $("save").disabled = true;
+    $("saved").textContent = "Saving…";
+    try {
+      const res = await fetch(`api/captures/${encodeURIComponent(id)}/review`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ placement: sent }),
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (current()) $("saved").textContent = data.correct ? "Saved." : "Saved with your corrections.";
+      loadStats();
+    } catch {
+      if (current()) $("saved").textContent = "Could not save. Try again.";
+    } finally {
+      if (pendingSave === token) {
+        pendingSave = null;
+        $("save").disabled = captureId === null;
+      }
+    }
+  });
+
   $("copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("fen").value);
@@ -114,6 +233,8 @@
       $("status").textContent = "Selected: copy it with your phone's menu.";
     }
   });
+
+  loadStats();
 </script>
 </body>
 </html>
