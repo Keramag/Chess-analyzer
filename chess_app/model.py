@@ -55,6 +55,16 @@ def placement(logits) -> str:
     return "/".join(re.sub("1+", lambda m: str(len(m[0])), squares[r : r + 8]) for r in range(0, 64, 8))
 
 
+_PLACEMENT = re.compile(r"(?:[PNBRQKpnbrqk1-8]{1,8}/){7}[PNBRQKpnbrqk1-8]{1,8}")
+
+
+def valid_placement(s) -> bool:
+    """FEN piece placement grammar only: 8 ranks of 8 squares, no adjacent digits; no chess legality."""
+    if not isinstance(s, str) or not _PLACEMENT.fullmatch(s):
+        return False
+    return all(not re.search("[1-8]{2}", r) and sum(int(c) if c.isdigit() else 1 for c in r) == 8 for r in s.split("/"))
+
+
 def orientation(cos: float, sin: float) -> str:
     # 1e-9: cos/sin of exactly 100 degrees must not round to just beyond it
     return "white" if abs(math.degrees(math.atan2(sin, cos))) <= 100 + 1e-9 else "black"
