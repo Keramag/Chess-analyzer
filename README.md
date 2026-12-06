@@ -8,8 +8,8 @@ position. Later it will also evaluate that position with a chess engine.
 
 ## Status
 
-Early stage. Nothing is built yet. We are choosing and evaluating the models that recognize
-pieces on a board; their fine-tuning comes next.
+Early stage. A first web app turns an uploaded board photo into a piece placement with an
+off-the-shelf model (ChessQ Lite); fine-tuning on our own photos comes next.
 
 ## How it works
 
@@ -30,6 +30,30 @@ We build it in small steps:
 5. Position evaluation with a chess engine.
 6. Let the user check and fix a recognized position.
 7. Maybe later: a native Android app.
+
+## Run locally
+
+Python 3.12. The app wants a password hash, a data directory and the model file:
+
+```bash
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest                      # the tests; the first run downloads the model to .cache/
+export APP_PASSWORD_HASH="$(echo 'a password' | python -m chess_app.hashpw)"
+DATA_DIR=./data MODEL_PATH=.cache/cq-vit-s-644-v6-seed1-onnx-int8-r1.onnx PORT=8080 python -m chess_app
+```
+
+Open http://localhost:8080 and sign in with any user name and that password. Each upload is kept
+in `DATA_DIR`: the original photo and a `.json` with the model's output.
+
+With Docker: `docker build -t chess .` then
+`docker run -m 1g -p 8080:8080 -e APP_PASSWORD_HASH -v chess-data:/data chess`.
+
+## Model and license
+
+Recognition uses ChessQ Lite (`cq-vit-s-644-v6-seed1-onnx-int8-r1`) by Joël Seytre, licensed under
+the PolyForm Noncommercial License 1.0.0. The weights are downloaded from Hugging Face when the
+Docker image is built (or by the tests) and are not redistributed in this repository.
 
 ## Platforms
 

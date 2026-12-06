@@ -1,0 +1,117 @@
+import base64
+import io
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+from chess_app.model import MODEL_RELEASE, PREPROCESSING
+from conftest import AUTH, MODEL_SHA256, PASSWORD
+from test_model import asymmetric_image, exif_pair, jpeg
+
+ROOT = Path(__file__).parent.parent
+
+
+def encode(img: Image.Image, fmt: str) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, fmt)
+    return buf.getvalue()
+
+
+def post(client, data: bytes, headers=AUTH):
+    return client.post("/api/recognize", files={"photo": ("board.bin", data, "image/jpeg")}, headers=headers)
+
+
+def test_page_needs_password(make_client):
+    client = make_client()
+    assert client.get("/").status_code == 401
+    assert client.get("/", headers={"Authorization": "Basic Ym9ndXM="}).status_code == 401
+    page = client.get("/", headers=AUTH)
+    assert page.status_code == 200 and 'accept="image/*"' in page.text
+
+
+def test_recognize_jpeg_and_store(make_client, data_dir):
+    upload = jpeg(asymmetric_image())
+    res = post(make_client(), upload)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == {"id", "placement", "orientation", "direction"}
+    assert len(body["placement"].split("/")) == 8
+    assert body["orientation"] in ("white", "black")
+    assert (data_dir / f"{body['id']}.jpg").read_bytes() == upload
+    record = json.loads((data_dir / f"{body['id']}.json").read_text())
+    assert record["id"] == body["id"]
+    assert record["model_release"] == MODEL_RELEASE and record["model_sha256"] == MODEL_SHA256
+    assert record["preprocessing"] == PREPROCESSING
+    assert record["created"].endswith("+00:00")
+    assert {k: record[k] for k in ("placement", "orientation", "direction")} == {
+        k: body[k] for k in ("placement", "orientation", "direction")
+    }
+    assert len(record["logits"]) == 64 and all(len(row) == 13 for row in record["logits"])
+    assert sorted(os.listdir(data_dir)) == sorted([f"{body['id']}.jpg", f"{body['id']}.json"])
+
+
+def test_png_is_stored_as_png(make_client, data_dir):
+    upload = encode(asymmetric_image(), "PNG")
+    res = post(make_client(), upload)  # the client claims image/jpeg: the stored extension ignores it
+    assert res.status_code == 200
+    assert (data_dir / f"{res.json()['id']}.png").read_bytes() == upload
+
+
+def test_exif_uploads_are_stored_byte_identical(make_client, data_dir):
+    client = make_client()
+    for upload in exif_pair():
+        res = post(client, upload)
+        assert res.status_code == 200
+        assert (data_dir / f"{res.json()['id']}.jpg").read_bytes() == upload
+
+
+def test_refusals_write_nothing(make_client, data_dir):
+    client = make_client()
+    whole = jpeg(asymmetric_image())
+    huge = encode(Image.new("1", (8000, 6300)), "PNG")  # 50.4 MP, a few kB
+    cases = [
+        (b"hello, this is text", 415),
+        (whole[: len(whole) // 2], 415),
+        (encode(asymmetric_image(), "GIF"), 415),
+        (huge, 413),
+        (os.urandom(15 * 1024 * 1024 + 1), 413),
+    ]
+    for data, status in cases:
+        assert post(client, data).status_code == status
+    wrong = {"Authorization": "Basic " + base64.b64encode(b"x:not it").decode()}
+    assert post(client, whole, headers=wrong).status_code == 401
+    assert post(client, whole, headers={}).status_code == 401
+    assert os.listdir(data_dir) == []
+
+
+def test_free_space_floor(make_client, data_dir):
+    res = post(make_client(min_free_bytes=10**18), jpeg(asymmetric_image()))
+    assert res.status_code == 507
+    assert "storage" in res.json()["detail"]
+    assert os.listdir(data_dir) == []
+
+
+def test_startup_without_password_hash_exits(tmp_path, model_path):
+    env = {k: v for k, v in os.environ.items() if k != "APP_PASSWORD_HASH"}
+    env.update(DATA_DIR=str(tmp_path), MODEL_PATH=model_path)
+    for value in (None, "scrypt$zz$00"):
+        if value:
+            env["APP_PASSWORD_HASH"] = value
+        proc = subprocess.run(
+            [sys.executable, "-m", "chess_app"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60
+        )
+        assert proc.returncode != 0
+        assert "APP_PASSWORD_HASH" in proc.stderr
+
+
+def test_hashpw_cli_round_trip():
+    from chess_app.hashpw import parse_hash, verify
+
+    out = subprocess.run(
+        [sys.executable, "-m", "chess_app.hashpw"], cwd=ROOT, input=PASSWORD + "\n", capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert verify(PASSWORD, *parse_hash(out)) and not verify("other", *parse_hash(out))
