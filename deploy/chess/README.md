@@ -22,10 +22,10 @@ Follow `~/.local/share/metarein/_skills/metarein-publish/SKILL.md`. Photos live 
    The password hash is computed from the stash on stdin and goes only into the stack env value `APP_PASSWORD_HASH`; it is never written to a file or printed. Stop if the hash is empty:
 
    ```bash
-   HASH=$(kv get secrets/$METAREIN_TEAM/chess-app-password | python3 -m chess_app.hashpw) && test -n "$HASH" && HASH=$HASH jq -n --rawfile c deploy/chess/compose.yml '{stackFileContent:$c, env:[{name:"APP_PASSWORD_HASH",value:$ENV.HASH}], prune:true, pullImage:false}' | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X PUT -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:9000/api/stacks/<Id>?endpointId=1' -o /dev/null
+   HASH=$(kv get secrets/$METAREIN_TEAM/chess-app-password | python3 -m chess_app.hashpw) && test -n "$HASH" && HASH=${HASH//\$/\$\$} && HASH=$HASH jq -n --rawfile c deploy/chess/compose.yml '{stackFileContent:$c, env:[{name:"APP_PASSWORD_HASH",value:$ENV.HASH}], prune:true, pullImage:false}' | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X PUT -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:9000/api/stacks/<Id>?endpointId=1' -o /dev/null
    ```
 
-   Run it from the repo root so `chess_app` imports. The first create is the same body, `POST /api/stacks/create/standalone/string?endpointId=1` with `name:"chess"`.
+   Compose interpolates `$` in stack env values, which cuts the hash at its first `$` and the app refuses to start ("unset or malformed"): double every `$` in the value (`HASH=${HASH//\$/\$\$}` before the `jq`). Run it from the repo root so `chess_app` imports. Check afterwards: 401 without credentials, 200 with them. The first create is the same body, `POST /api/stacks/create/standalone/string?endpointId=1` with `name:"chess"`.
 4. Wait for stack `Status` 1 and container `chess-web-1` running; the route (`metarein-runner apps set chess chess-web-1:8080`) stays.
 
 To change the password: store a new one under `chess-app-password` through the owner's intake link, then repeat step 3.
