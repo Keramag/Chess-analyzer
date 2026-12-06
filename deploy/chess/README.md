@@ -8,15 +8,21 @@ Follow `~/.local/share/metarein/_skills/metarein-publish/SKILL.md`. Photos live 
 1. Build the image from the committed tree, tagged with the short sha (never `latest`):
 
    ```bash
-   git archive --format=tar HEAD | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X POST -H 'Content-Type: application/x-tar' --data-binary @- "http://127.0.0.1:9000/api/endpoints/1/docker/build?t=chess:$(git rev-parse --short HEAD)" | tail -5
+   git archive --format=tar HEAD | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X POST -H 'Content-Type: application/x-tar' --data-binary @- "http://127.0.0.1:9000/api/endpoints/1/docker/build?t=chess:$(git rev-parse --short HEAD)" | tee build.log | tail -5; ! grep -q errorDetail build.log; rm -f build.log
    ```
 
+   The answer is a stream: a line with `errorDetail` is a failed build even on HTTP 200; do not go on then.
 2. Put that tag in `image:` of `compose.yml` and commit.
-3. Update the stack (find its `Id` with `GET /api/stacks`). The password hash is computed from the stash on stdin and goes only into the stack env value `APP_PASSWORD_HASH`; it is never written to a file or printed:
+3. Update the stack. Its `Id` (this call prints the id only, never the stack's env, which holds the hash):
 
    ```bash
-   export HASH=$(kv get secrets/$METAREIN_TEAM/chess-app-password | python -m chess_app.hashpw)   # env, not argv: ps cannot see it
-   jq -n --rawfile c deploy/chess/compose.yml '{stackFileContent:$c, env:[{name:"APP_PASSWORD_HASH",value:$ENV.HASH}], prune:true, pullImage:false}' | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X PUT -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:9000/api/stacks/<Id>?endpointId=1' -o /dev/null
+   curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" http://127.0.0.1:9000/api/stacks | jq '.[] | select(.Name=="chess") | .Id'
+   ```
+
+   The password hash is computed from the stash on stdin and goes only into the stack env value `APP_PASSWORD_HASH`; it is never written to a file or printed. Stop if the hash is empty:
+
+   ```bash
+   HASH=$(kv get secrets/$METAREIN_TEAM/chess-app-password | python3 -m chess_app.hashpw) && test -n "$HASH" && HASH=$HASH jq -n --rawfile c deploy/chess/compose.yml '{stackFileContent:$c, env:[{name:"APP_PASSWORD_HASH",value:$ENV.HASH}], prune:true, pullImage:false}' | curl -sS --fail-with-body -H "X-API-Key: $(kv get secrets/$METAREIN_TEAM/portainer-token)" -X PUT -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:9000/api/stacks/<Id>?endpointId=1' -o /dev/null
    ```
 
    Run it from the repo root so `chess_app` imports. The first create is the same body, `POST /api/stacks/create/standalone/string?endpointId=1` with `name:"chess"`.
