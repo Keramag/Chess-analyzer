@@ -210,10 +210,6 @@
   </button>
   <input id="photo" type="file" accept="image/*" hidden>
 
-  <section class="card" id="stats">
-    <h2>Stats</h2>
-    <p class="muted" id="stats-text">Loading…</p>
-  </section>
   <p class="credit">Pieces: Staunty by sadsnake1, CC BY-NC-SA 4.0</p>
 </div>
 
@@ -365,23 +361,6 @@
     $("castling-toggle").setAttribute("aria-expanded", String(open));
   }
 
-  let statsSeq = 0;
-  async function loadStats() {
-    const seq = ++statsSeq;  // responses can arrive out of order: only the newest is shown
-    try {
-      const res = await fetch("api/stats");
-      if (!res.ok) throw new Error();
-      const { saved, correct } = await res.json();
-      if (seq !== statsSeq) return;
-      $("stats-text").replaceChildren(...(saved === 0 ? ["No photos saved yet."] : [
-        `Saved photos: ${saved}`, document.createElement("br"),
-        `Model fully right: ${correct} of ${saved} (${Math.round((100 * correct) / saved)}%)`,
-      ]));
-    } catch {
-      if (seq === statsSeq) $("stats-text").textContent = "Stats could not be loaded.";
-    }
-  }
-
   $("pick").addEventListener("click", () => $("photo").click());
   $("photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -507,7 +486,6 @@
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (current()) $("saved").textContent = data.correct ? "Saved." : "Saved with your corrections.";
-      loadStats();
     } catch {
       if (current()) $("saved").textContent = "Could not save. Try again.";
     } finally {
@@ -527,8 +505,6 @@
       $("status").textContent = "Selected: copy it with your phone's menu.";
     }
   });
-
-  loadStats();
 </script>
 </body>
 </html>
