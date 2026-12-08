@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit · Nice look</title>
+<link rel="stylesheet" href="kit.css">
+</head>
+<body class="kit-page">
+<nav class="kit-nav"><a href="screens-nice-look.html">Nice look (NL)</a></nav>
+
+<section class="kit-group">
+  <h2>NL1 · Start</h2>
+  <p class="kit-caption"><b>Decides:</b> dark green top bar with a knight; one big photo button instead of the native file picker; stats move into a small card at the bottom; Staunty credit line in the footer.</p>
+  <div class="kit-frame app" data-screen-label="NL1 Start">
+    <header class="topbar"><img src="pieces/staunty/wN.svg" alt=""><h1>Chess Analyzer</h1></header>
+    <div class="main">
+      <div class="card">
+        <div class="board" data-fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR" data-coords="off"></div>
+      </div>
+      <p class="muted">Take a photo of a chess board. You get the position, can fix it, and see who's winning.</p>
+      <button class="btn btn-primary btn-block btn-big" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        Take or choose a photo
+      </button>
+      <div class="card">
+        <h2>Stats</h2>
+        <p class="muted">Saved photos: 12<br>Model fully right: 10 of 12 (83%)</p>
+      </div>
+      <p class="credit">Pieces: Staunty by sadsnake1, CC BY-NC-SA 4.0</p>
+    </div>
+  </div>
+</section>
+
+<section class="kit-group">
+  <h2>NL2 · Position read, White to move</h2>
+  <p class="kit-caption"><b>Decides:</b> board in its own card with orientation and a flip icon above it; the turn switch is white for White; castling is folded into one row that says what is allowed; Analyse is the one primary button; FEN goes below it.</p>
+  <div class="kit-frame app" data-screen-label="NL2 Result">
+    <header class="topbar"><img src="pieces/staunty/wN.svg" alt=""><h1>Chess Analyzer</h1></header>
+    <div class="main">
+      <div class="card">
+        <div class="board-head">
+          <span class="status ok">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5 9-10"/></svg>
+            Read · White at the bottom
+          </span>
+          <button class="btn btn-icon" type="button" aria-label="Flip board">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
+          </button>
+        </div>
+        <div class="board" data-fen="r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+          Correct position
+        </button>
+      </div>
+      <button class="turn" type="button" role="switch" aria-checked="false" aria-label="Black to move">
+        <span class="knob"><img src="pieces/staunty/wK.svg" alt=""></span><span class="txt">White to move</span>
+      </button>
+      <div class="card">
+        <button class="disclosure" type="button" aria-expanded="false">
+          <span class="t">Castling</span><span class="s">All allowed</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <button class="btn btn-primary btn-block btn-big" type="button">Analyse</button>
+      <div class="fen">
+        <code>r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1</code>
+        <button class="btn btn-icon" type="button" aria-label="Copy FEN">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="kit-group">
+  <h2>NL3 · Black to move, castling open (scrolled)</h2>
+  <p class="kit-caption"><b>Decides:</b> the turn switch turns black with the knob on the right; castling unfolds into two rows of switches (a right that can't exist is a disabled switch, as today).</p>
+  <div class="kit-frame app" data-screen-label="NL3 Castling">
+    <div class="main">
+      <div class="card">
+        <div class="board" data-fen="r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R"></div>
+      </div>
+      <button class="turn" type="button" role="switch" aria-checked="true" aria-label="Black to move">
+        <span class="knob"><img src="pieces/staunty/bK.svg" alt=""></span><span class="txt">Black to move</span>
+      </button>
+      <div class="card">
+        <button class="disclosure" type="button" aria-expanded="true">
+          <span class="t">Castling</span><span class="s">White king-side · Black both</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="disclosure-body">
+          <div class="sw-row"><span class="who">White</span>
+            <button class="sw" type="button" role="switch" aria-checked="true"><span class="track"></span>King-side</button>
+            <button class="sw" type="button" role="switch" aria-checked="false"><span class="track"></span>Queen-side</button>
+          </div>
+          <div class="sw-row"><span class="who">Black</span>
+            <button class="sw" type="button" role="switch" aria-checked="true"><span class="track"></span>King-side</button>
+            <button class="sw" type="button" role="switch" aria-checked="true"><span class="track"></span>Queen-side</button>
+          </div>
+          <p class="muted">Turn a side off if that king or rook has moved, even if it went back.</p>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block btn-big" type="button">Analyse</button>
+    </div>
+  </div>
+</section>
+
+<section class="kit-group">
+  <h2>NL5 · Analysed (scrolled)</h2>
+  <p class="kit-caption"><b>Decides:</b> the result is a card under Analyse: big eval, the same sentence as today, a white/black bar of the eval and the best move with its piece. The best-move squares are tinted amber on the board.</p>
+  <div class="kit-frame app" data-screen-label="NL5 Analysed">
+    <div class="main">
+      <div class="card">
+        <div class="board" data-fen="r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R" data-mark="d7 d5"></div>
+      </div>
+      <button class="turn" type="button" role="switch" aria-checked="true" aria-label="Black to move">
+        <span class="knob"><img src="pieces/staunty/bK.svg" alt=""></span><span class="txt">Black to move</span>
+      </button>
+      <div class="card">
+        <button class="disclosure" type="button" aria-expanded="false">
+          <span class="t">Castling</span><span class="s">White king-side · Black both</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <button class="btn btn-primary btn-block btn-big" type="button">Analyse</button>
+      <div class="card" aria-live="polite">
+        <div class="eval"><span class="num">+0.4</span><span class="who">White is better by 0.4 pawns</span></div>
+        <div class="evalbar" style="--white: 54%"><i></i></div>
+        <div class="best"><img src="pieces/staunty/bP.svg" alt="">Best move: pawn d7 → d5</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="kit-group">
+  <h2>NL4 · Correct position</h2>
+  <p class="kit-caption"><b>Decides:</b> the selected square gets a white-and-black ring; the palette uses the same Staunty pieces on light squares; Rotate and Save sit side by side; the Correct button becomes a primary Done.</p>
+  <div class="kit-frame app" data-screen-label="NL4 Correct">
+    <header class="topbar"><img src="pieces/staunty/wN.svg" alt=""><h1>Chess Analyzer</h1></header>
+    <div class="main">
+      <div class="card">
+        <p class="muted">Tap a square, then the piece that belongs there.</p>
+        <div class="board editing" data-fen="r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R" data-sel="f6"></div>
+      </div>
+      <div class="palette" role="group" aria-label="Set the selected square">
+        <button class="pc" type="button" aria-label="white king"><img src="pieces/staunty/wK.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="white queen"><img src="pieces/staunty/wQ.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="white rook"><img src="pieces/staunty/wR.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="white bishop"><img src="pieces/staunty/wB.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="white knight"><img src="pieces/staunty/wN.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="white pawn"><img src="pieces/staunty/wP.svg" alt=""></button>
+        <button class="pc empty" type="button">Empty</button>
+        <button class="pc" type="button" aria-label="black king"><img src="pieces/staunty/bK.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="black queen"><img src="pieces/staunty/bQ.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="black rook"><img src="pieces/staunty/bR.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="black bishop"><img src="pieces/staunty/bB.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="black knight"><img src="pieces/staunty/bN.svg" alt=""></button>
+        <button class="pc" type="button" aria-label="black pawn"><img src="pieces/staunty/bP.svg" alt=""></button>
+      </div>
+      <div class="btn-row">
+        <button class="btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg>
+          Rotate 180°
+        </button>
+        <button class="btn" type="button">Save</button>
+      </div>
+      <button class="btn btn-primary btn-block" type="button">Done</button>
+    </div>
+  </div>
+</section>
+
+<section class="kit-group">
+  <h2>Answers to the open questions</h2>
+  <ul class="kit-notes">
+    <li><b>Pieces:</b> Staunty (Keramag, 2026-12-08). Neo is chess.com's and not licensed. Staunty is CC BY-NC-SA 4.0: the app stays free and shows the credit line (NL1 footer).</li>
+    <li><b>Board:</b> green and white, light <code>#eeeed2</code>, dark <code>#769656</code>, coordinates inside the edge squares.</li>
+    <li><b>Who's to move:</b> one switch whose whole track is white for White and black for Black (Keramag). The knob carries the king of that colour.</li>
+    <li><b>Castling:</b> folded by default, the row says what is allowed; unfold to switch a right off (Keramag). Rights that can't exist stay disabled, as today.</li>
+    <li><b>Analysis:</b> same text as today, in a card, with a white/black bar of the eval; best-move squares tinted amber instead of a dashed outline.</li>
+    <li><b>Out of scope:</b> no new features, no desktop layout.</li>
+  </ul>
+</section>
+
+<script src="kit.js"></script>
+</body>
+</html>
