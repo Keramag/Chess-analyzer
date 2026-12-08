@@ -19,3 +19,6 @@ the photo picker is a styled button over a hidden file input); status colours on
 - 2026-12-08 · nice look (brief `briefs/nice-look.md`): Staunty pieces, green/white board
   (#eeeed2/#769656), white/black turn switch, folded castling switches, analysis card with eval bar,
   amber best-move squares. Decisions by Keramag in the "design: nice look" topic.
+- 2026-12-08 · board tap size (chess-52m): board cards run edge to edge and `.main` has 4px side padding
+  at ≤400px wide, so squares stay ≥44px (47.75px at 390, 44px at 360) as in today's app. `.sw:disabled`
+  is half opacity. Arthur's open-point decisions in chess-52m.1 accepted as spec.

@@ -41,6 +41,11 @@
 .topbar h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .2px; }
 .main { padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+/* board cards run edge to edge: 8 squares of 44px need 352px, so at 360 wide only 4px of side padding remain */
+.card-board { padding: 0; border: 0; overflow: hidden; }
+.card-board .board-head, .card-board > .muted { margin: 0; padding: 8px 12px; }
+.card-board .board { border-radius: 0; }
+@media (max-width: 400px) { .main { padding-left: 4px; padding-right: 4px; } }
 .card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
 .muted { color: var(--ink-soft); font-size: 14px; margin: 0; }
 .credit { color: var(--ink-soft); font-size: 12px; text-align: center; margin: 4px 0 0; }
@@ -104,6 +109,7 @@
 .sw .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .sw[aria-checked=true] .track { background: var(--brand); }
 .sw[aria-checked=true] .track::after { left: 21px; }
+.sw:disabled { opacity: .5; }
 
 /* ---- FEN ---- */
 .fen { display: flex; gap: 8px; align-items: center; }
