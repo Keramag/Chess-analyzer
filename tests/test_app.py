@@ -77,6 +77,18 @@ def test_page_needs_password(make_client):
     assert page.status_code == 200 and 'accept="image/*"' in page.text
 
 
+def test_page_inlines_the_staunty_pieces(make_client):
+    page = make_client().get("/", headers=AUTH).text
+    assert "__PIECES__" not in page
+    pieces = [c + p for c in "wb" for p in "KQRBNP"]
+    assert all(f'"{k}": "<svg' in page for k in pieces)
+    assert "Pieces: Staunty by sadsnake1, CC BY-NC-SA 4.0" in page
+    app_copy, kit_copy = ROOT / "chess_app/pieces/staunty", ROOT / "docs/design/kit/pieces/staunty"
+    names = sorted([f"{k}.svg" for k in pieces] + ["LICENSE.md"])
+    assert sorted(os.listdir(app_copy)) == sorted(os.listdir(kit_copy)) == names
+    assert all((app_copy / n).read_bytes() == (kit_copy / n).read_bytes() for n in names)
+
+
 def test_recognize_jpeg_and_store(make_client, data_dir):
     upload = jpeg(asymmetric_image())
     res = post(make_client(), upload)

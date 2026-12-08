@@ -5,112 +5,229 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chess position from a photo</title>
 <style>
+  /* tokens and components: docs/design/kit/kit.css (kit page chrome left out); app rules at the end */
+  :root {
+    --sq-light: #eeeed2;
+    --sq-dark: #769656;
+    --sq-select: #f6f669;
+    --sq-mark: rgba(255, 170, 0, .55);
+    --bg: #f4f5ef;
+    --card: #ffffff;
+    --line: #d9dccf;
+    --ink: #1d2618;
+    --ink-soft: #55604d;
+    --brand: #4e7a2e;
+    --brand-ink: #ffffff;
+    --ok: #2e7d32;
+    --warn: #9a6700;
+    --err: #b3261e;
+    --radius: 14px;
+    --tap: 48px;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  .app { font: 16px/1.4 var(--font); color: var(--ink); }
+  .topbar { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; background: var(--ink); color: #fff; }
+  .topbar img { width: 30px; height: 30px; }
+  .topbar h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+  .main { padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  /* board cards run edge to edge: 8 squares of 44px need 352px, so at 360 wide only 4px of side padding remain */
+  .card-board { padding: 0; border: 0; overflow: hidden; }
+  .card-board .board-head, .card-board > .muted { margin: 0; padding: 8px 12px; }
+  .card-board .board { border-radius: 0; }
+  @media (max-width: 400px) { .main { padding-left: 4px; padding-right: 4px; } }
+  .card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+  .muted { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .credit { color: var(--ink-soft); font-size: 12px; text-align: center; margin: 4px 0 0; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); min-width: var(--tap); padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: 600 16px var(--font); }
+  .btn svg { width: 20px; height: 20px; }
+  .btn-primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  .btn-block { width: 100%; }
+  .btn-big { min-height: 64px; font-size: 18px; }
+  .btn-icon { padding: 0; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  .board-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); border-radius: 8px; overflow: hidden; user-select: none; }
+  .board .sq { position: relative; aspect-ratio: 1; display: flex; }
+  .board .sq img { width: 100%; height: 100%; }
+  .board .l { background: var(--sq-light); }
+  .board .d { background: var(--sq-dark); }
+  .board .sq.mark::after { content: ""; position: absolute; inset: 0; background: var(--sq-mark); }
+  .board .sq.mark img { position: relative; z-index: 1; }
+  .board .sq.sel { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px var(--ink); z-index: 2; }
+  .board.editing .sq { cursor: pointer; }
+  .board .co { position: absolute; font: 700 10px/1 var(--font); z-index: 1; }
+  .board .l .co { color: var(--sq-dark); }
+  .board .d .co { color: var(--sq-light); }
+  .board .rk { top: 2px; left: 3px; }
+  .board .fl { bottom: 2px; right: 3px; }
+
+  .palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .palette .pc { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; background: var(--sq-light); padding: 2px; }
+  .palette .pc img { width: 100%; }
+  .palette .pc.empty { background: var(--card); font: 600 12px var(--font); color: var(--ink-soft); }
+
+  .turn { position: relative; display: flex; align-items: center; width: 100%; height: 56px; padding: 4px; border: 2px solid var(--ink); border-radius: 28px; background: #fff; color: var(--ink); font: 700 17px var(--font); }
+  .turn .knob { width: 44px; height: 44px; border-radius: 50%; background: var(--sq-light); display: flex; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .turn .knob img { width: 100%; }
+  .turn .txt { flex: 1; text-align: center; padding-right: 44px; }
+  .turn[aria-checked=true] { background: #111; border-color: #111; color: #fff; flex-direction: row-reverse; }
+  .turn[aria-checked=true] .txt { padding: 0 0 0 44px; }
+  .turn[aria-checked=true] .knob { background: var(--sq-dark); }
+
+  .disclosure { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font: 16px var(--font); text-align: left; }
+  .disclosure .t { font-weight: 700; }
+  .disclosure .s { flex: 1; color: var(--ink-soft); font-size: 14px; text-align: right; }
+  .disclosure svg { width: 20px; height: 20px; transition: transform .15s; }
+  .disclosure[aria-expanded=true] svg { transform: rotate(180deg); }
+  .disclosure-body { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+
+  .sw-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+  .sw-row .who { width: 56px; font-weight: 700; }
+  .sw { display: flex; align-items: center; gap: 8px; flex: 1; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font: 15px var(--font); }
+  .sw .track { position: relative; width: 44px; height: 26px; border-radius: 13px; background: #c4c8bb; flex: none; }
+  .sw .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .sw[aria-checked=true] .track { background: var(--brand); }
+  .sw[aria-checked=true] .track::after { left: 21px; }
+  .sw:disabled { opacity: .5; }
+
+  .fen { display: flex; gap: 8px; align-items: center; }
+  .fen code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: 13px ui-monospace, monospace; }
+
+  .eval { display: flex; align-items: baseline; gap: 10px; }
+  .eval .num { font: 800 32px var(--font); }
+  .eval .who { font-weight: 700; }
+  .evalbar { height: 10px; border-radius: 5px; background: #222; overflow: hidden; margin: 8px 0 10px; border: 1px solid #222; }
+  .evalbar i { display: block; height: 100%; width: var(--white, 50%); background: #fff; }
+  .best { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .best img { width: 28px; height: 28px; }
+
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .status.warn { color: var(--warn); }
+
+  /* ---- app rules ---- */
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 30rem; padding: 1rem; font: 1rem/1.4 system-ui, sans-serif; color: #111; }
-  /* 8 squares of 44 px need 352 px: at 360 px only 4 px of side padding are left */
-  @media (max-width: 400px) { body { padding: 1rem 4px; } }
-  h1 { font-size: 1.3rem; }
-  h2 { font-size: 1.1rem; margin: 1.5rem 0 .4rem; }
-  label { display: block; font-weight: 600; margin-bottom: .4rem; }
-  input[type=file] { max-width: 100%; font: inherit; }
-  input[type=file]::file-selector-button, button { min-height: 44px; min-width: 44px; padding: .5rem 1rem; font: inherit; border: 1px solid #444; border-radius: .5rem; background: #f2f2f2; color: #111; cursor: pointer; }
+  body { margin: 0; background: var(--bg); }
+  .main { max-width: 30rem; margin: 0 auto; }
+  button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
-  #status { min-height: 1.4em; }
-  #error { color: #b00020; min-height: 1.4em; }
-  #board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; margin: 1rem 0 .5rem; user-select: none; }
-  #board button.sq { position: relative; aspect-ratio: 1; min-height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: min(8vw, 2.4rem); line-height: 1; color: #111; }
-  .light { background: #f0d9b5; }
-  .dark { background: #b58863; }
-  /* selection: a thick black ring with a white inner ring, visible on both square colours */
-  #board button.sq[aria-pressed=true] { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px #000; z-index: 1; }
-  .coord { position: absolute; font-size: .65rem; line-height: 1; color: #222; }
-  .rank { top: 2px; left: 3px; }
-  .file { bottom: 2px; right: 3px; }
-  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
-  #palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: .5rem 0; }
-  #palette button { padding: 0; font-size: 1.6rem; line-height: 1; }
-  #palette .empty { font-size: .9rem; }
-  #fen { flex: 1; min-width: 0; min-height: 44px; font: .95rem ui-monospace, monospace; padding: .4rem; }
-  #save { font-weight: 600; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  #result, #tools { display: contents; }
+  p.status { margin: 0; }
+  /* the app's squares are buttons: today's 44px tap size and selection ring, the kit's look */
+  .board button.sq { min-height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 0; }
+  .board button.sq[aria-pressed=true] { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px var(--ink); z-index: 2; }
+  .board button.sq:focus-visible { outline-offset: -3px; z-index: 3; }
   /* outside "Correct position" the squares are disabled but must not look faded */
-  #board button.sq:disabled { opacity: 1; cursor: default; }
-  /* best move: a dashed outline, a shape cue unlike the solid selection ring */
-  #board button.sq.mark { outline: 3px dashed #000; outline-offset: -6px; }
-  fieldset { border: 1px solid #888; border-radius: .5rem; margin: .75rem 0; padding: .25rem .75rem .5rem; min-width: 0; }
-  legend { font-weight: 600; padding: 0 .25rem; }
-  label.opt { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
-  label.opt input { width: 1.25rem; height: 1.25rem; margin: 0; }
-  label.opt:has(input:disabled) { color: #767676; cursor: default; }
-  .help { margin: .25rem 0; font-size: .9rem; color: #444; }
-  #analysis { min-height: 1.4em; font-weight: 600; }
+  .board button.sq:disabled { opacity: 1; }
   [hidden] { display: none !important; }
 </style>
 </head>
-<body>
-<h1>Chess position from a photo</h1>
-<label for="photo">Take or choose a photo of the board</label>
-<input id="photo" type="file" accept="image/*">
-<p id="status" aria-live="polite"></p>
-<p id="error" role="alert"></p>
+<body class="app">
+<header class="topbar"><img data-piece="wN" alt=""><h1>Chess Analyzer</h1></header>
+<div class="main">
+  <div class="card" id="start">
+    <div class="board" id="start-board" aria-hidden="true"></div>
+  </div>
+  <p class="muted" id="intro">Take a photo of a chess board. You get the position, can fix it, and see who's winning.</p>
 
-<section id="result" hidden>
-  <div class="row">
-    <span id="side"></span>
-    <button type="button" id="flip">Flip board</button>
-  </div>
-  <div id="board" role="group"></div>
-  <div class="row">
-    <button type="button" id="correct" aria-expanded="false" aria-controls="tools">Correct position</button>
-  </div>
-  <div id="tools" hidden>
-    <p id="hint">Tap a square, then the piece that belongs there.</p>
-    <div id="palette" role="group" aria-label="Set the selected square"></div>
-    <div class="row">
-      <button type="button" id="rotate">Rotate position 180°</button>
+  <section id="result" hidden>
+    <div class="card card-board">
+      <div class="board-head">
+        <span class="status ok">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+          <span id="side"></span>
+        </span>
+        <button class="btn btn-icon" type="button" id="flip" aria-label="Flip board">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
+        </button>
+      </div>
+      <p class="muted" id="hint" hidden>Tap a square, then the piece that belongs there.</p>
+      <div class="board" id="board" role="group"></div>
     </div>
-    <div class="row">
-      <button type="button" id="save" disabled>Save</button>
-      <span id="saved" aria-live="polite"></span>
+    <div id="tools" hidden>
+      <div class="palette" id="palette" role="group" aria-label="Set the selected square"></div>
+      <div class="btn-row">
+        <button class="btn" type="button" id="rotate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg>
+          Rotate 180°
+        </button>
+        <button class="btn" type="button" id="save" disabled>Save</button>
+      </div>
+      <p class="status" id="saved" aria-live="polite"></p>
     </div>
-  </div>
-  <fieldset id="turn">
-    <legend>Side to move</legend>
-    <div class="row">
-      <label class="opt"><input type="radio" name="turn" value="w" checked> White</label>
-      <label class="opt"><input type="radio" name="turn" value="b"> Black</label>
+    <div class="btn-row">
+      <button class="btn" type="button" id="correct" aria-expanded="false" aria-controls="tools">
+        <svg id="pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+        <span id="correct-txt">Correct position</span>
+      </button>
     </div>
-  </fieldset>
-  <fieldset id="castling" aria-describedby="castling-help">
-    <legend>Castling rights</legend>
-    <p id="castling-help" class="help">Clear a right if the king or that rook has moved, even if it returned.</p>
-    <label class="opt"><input type="checkbox" value="K"> White king-side</label>
-    <label class="opt"><input type="checkbox" value="Q"> White queen-side</label>
-    <label class="opt"><input type="checkbox" value="k"> Black king-side</label>
-    <label class="opt"><input type="checkbox" value="q"> Black queen-side</label>
-  </fieldset>
-  <label for="fen">Position (FEN)</label>
-  <div class="row">
-    <input id="fen" readonly>
-    <button type="button" id="copy">Copy</button>
-  </div>
-  <div class="row">
-    <button type="button" id="analyse">Analyse</button>
-  </div>
-  <p id="analysis" aria-live="polite"></p>
-</section>
+    <button class="turn" type="button" id="turn" role="switch" aria-checked="false" aria-label="Black to move">
+      <span class="knob"><img id="turn-king" alt=""></span><span class="txt" id="turn-txt">White to move</span>
+    </button>
+    <div class="card">
+      <button class="disclosure" type="button" id="castling-toggle" aria-expanded="false" aria-controls="castling">
+        <span class="t">Castling</span><span class="s" id="castling-sum"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="disclosure-body" id="castling" hidden>
+        <div class="sw-row"><span class="who">White</span>
+          <button class="sw" type="button" role="switch" aria-checked="false" aria-label="White king-side" data-right="K"><span class="track"></span>King-side</button>
+          <button class="sw" type="button" role="switch" aria-checked="false" aria-label="White queen-side" data-right="Q"><span class="track"></span>Queen-side</button>
+        </div>
+        <div class="sw-row"><span class="who">Black</span>
+          <button class="sw" type="button" role="switch" aria-checked="false" aria-label="Black king-side" data-right="k"><span class="track"></span>King-side</button>
+          <button class="sw" type="button" role="switch" aria-checked="false" aria-label="Black queen-side" data-right="q"><span class="track"></span>Queen-side</button>
+        </div>
+        <p class="muted">Turn a side off if that king or rook has moved, even if it went back.</p>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-block btn-big" type="button" id="analyse">Analyse</button>
+    <div class="card" id="analysis" aria-live="polite" hidden></div>
+    <div class="fen">
+      <code id="fen"></code>
+      <button class="btn btn-icon" type="button" id="copy" aria-label="Copy FEN">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>
+      </button>
+    </div>
+  </section>
 
-<section id="stats">
-  <h2>Stats</h2>
-  <p id="stats-text">Loading…</p>
-</section>
+  <div id="msgs">
+    <p class="status" id="status" aria-live="polite"></p>
+    <p class="status err" id="error" role="alert"></p>
+  </div>
+  <button class="btn btn-primary btn-block btn-big" type="button" id="pick">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    Take or choose a photo
+  </button>
+  <input id="photo" type="file" accept="image/*" hidden>
+
+  <section class="card" id="stats">
+    <h2>Stats</h2>
+    <p class="muted" id="stats-text">Loading…</p>
+  </section>
+  <p class="credit">Pieces: Staunty by sadsnake1, CC BY-NC-SA 4.0</p>
+</div>
 
 <script>
-  const GLYPHS = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+  // the Staunty SVGs, inlined by app.py: { "wK": "<svg…>", … }
+  const SVG = __PIECES__;
+  const SRC = Object.fromEntries(Object.entries(SVG).map(([k, v]) => [k, "data:image/svg+xml," + encodeURIComponent(v)]));
   const NAMES = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" };
   const pieceName = (p) => p === "." ? "empty" : `${p === p.toUpperCase() ? "white" : "black"} ${NAMES[p.toUpperCase()]}`;
-  // U+FE0E: text glyph, not the emoji pawn some phones draw
-  const glyph = (p) => GLYPHS[p] + "︎";
+  const pieceKey = (p) => (p === p.toUpperCase() ? "w" : "b") + p.toUpperCase();
   const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const pieceImg = (p) => { const i = el("img"); i.src = SRC[pieceKey(p)]; i.alt = ""; return i; };
+  const isOn = (b) => b.getAttribute("aria-checked") === "true";
+  const setOn = (b, on) => b.setAttribute("aria-checked", String(on));
+  for (const img of document.querySelectorAll("img[data-piece]")) img.src = SRC[img.dataset.piece];
   // squares[0..63]: rank 8 first, each rank a..h; "." = empty
   let squares = null, captureId = null, whiteBottom = true, selected = -1;
   // editing: the correction tools are shown; marks: square indexes of the best move (from, to)
@@ -120,67 +237,85 @@
   // right -> [king square, king, rook square, rook]
   const HOMES = { K: [60, "K", 63, "R"], Q: [60, "K", 56, "R"], k: [4, "k", 7, "r"], q: [4, "k", 0, "r"] };
   const possible = (right) => { const [ks, k, rs, r] = HOMES[right]; return squares[ks] === k && squares[rs] === r; };
-  const rights = () => [...$("castling").querySelectorAll("input")];
-  const turn = () => document.querySelector("input[name=turn]:checked").value;
-  const castling = () => rights().filter((c) => c.checked).map((c) => c.value).join("") || "-";
+  const rights = () => [...$("castling").querySelectorAll(".sw")];
+  const turn = () => isOn($("turn")) ? "b" : "w";
+  const castling = () => rights().filter(isOn).map((c) => c.dataset.right).join("") || "-";
   const index = (sq) => (8 - +sq[1]) * 8 + "abcdefgh".indexOf(sq[0]);
 
   const toPlacement = () =>
     [0, 1, 2, 3, 4, 5, 6, 7].map((r) => squares.slice(r * 8, r * 8 + 8).join("").replace(/\.+/g, (m) => m.length)).join("/");
 
+  // the start card's board: decorative, the start position without coordinates
+  for (const [i, p] of [..."rnbqkbnrpppppppp" + ".".repeat(32) + "PPPPPPPPRNBQKBNR"].entries())
+    $("start-board").append(el("div", "sq " + ((Math.floor(i / 8) + i % 8) % 2 ? "d" : "l"), ...(p === "." ? [] : [pieceImg(p)])));
+
+  function castlingSummary() {
+    const c = castling();
+    if (c === "KQkq") return "All allowed";
+    if (c === "-") return "None";
+    const side = (k, q) => k && q ? "both" : k ? "king-side" : "queen-side";
+    return [["White", "K", "Q"], ["Black", "k", "q"]].filter(([, k, q]) => c.includes(k) || c.includes(q))
+      .map(([who, k, q]) => `${who} ${side(c.includes(k), c.includes(q))}`).join(" · ");
+  }
+
   function render() {
     const order = whiteBottom ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
     const board = $("board");
     board.replaceChildren();
+    board.classList.toggle("editing", editing);
     order.forEach((r, row) => order.forEach((f, col) => {
       const i = r * 8 + f, p = squares[i], name = "abcdefgh"[f] + (8 - r);
-      const b = document.createElement("button");
+      const b = el("button", "sq " + ((r + f) % 2 ? "d" : "l"));
       b.type = "button";
-      b.className = "sq " + ((r + f) % 2 ? "dark" : "light");
       const mark = marks.indexOf(i);
       if (mark >= 0) b.classList.add("mark");
       b.setAttribute("aria-label", `${name}, ${pieceName(p)}${mark < 0 ? "" : mark ? ", best move to" : ", best move from"}`);
       b.disabled = !editing;  // squares only select while the tools are shown
       if (editing) b.setAttribute("aria-pressed", String(i === selected));
-      b.textContent = p === "." ? "" : glyph(p);
+      if (p !== ".") b.append(pieceImg(p));
       // coordinates sit inside the edge squares, so they turn with the board on Flip
-      if (col === 0) b.append(coord("rank", 8 - r));
-      if (row === 7) b.append(coord("file", "abcdefgh"[f]));
+      if (col === 0) b.append(coord("rk", 8 - r));
+      if (row === 7) b.append(coord("fl", "abcdefgh"[f]));
       b.addEventListener("click", () => { selected = i; render(); });
       board.append(b);
     }));
     const side = whiteBottom ? "White" : "Black";
     board.setAttribute("aria-label", `Board, ${side.toLowerCase()} at the bottom`);
-    $("side").textContent = `${side} at the bottom`;
+    $("side").textContent = `Read · ${side} at the bottom`;
     // only ever unticks: a right the user cleared, or one that became impossible, is never re-ticked here
     for (const c of rights()) {
-      c.disabled = !possible(c.value);
-      if (c.disabled) c.checked = false;
+      c.disabled = !possible(c.dataset.right);
+      if (c.disabled) setOn(c, false);
     }
-    $("fen").value = `${toPlacement()} ${turn()} ${castling()} - 0 1`;
+    $("castling-sum").textContent = castlingSummary();
+    const black = turn() === "b";
+    $("turn-king").src = SRC[black ? "bK" : "wK"];
+    $("turn-txt").textContent = black ? "Black to move" : "White to move";
+    $("fen").textContent = `${toPlacement()} ${turn()} ${castling()} - 0 1`;
     for (const b of $("palette").children) b.disabled = selected < 0;
+  }
+
+  function showAnalysis(...nodes) {
+    $("analysis").replaceChildren(...nodes);
+    $("analysis").hidden = nodes.length === 0;
   }
 
   function clearAnalysis() {
     analysisSeq++;  // a reply to an older request is discarded
     marks = [];
-    $("analysis").textContent = "";
+    showAnalysis();
   }
 
   function coord(cls, text) {
-    const s = document.createElement("span");
-    s.className = "coord " + cls;
+    const s = el("span", "co " + cls, String(text));
     s.setAttribute("aria-hidden", "true");
-    s.textContent = text;
     return s;
   }
 
-  for (const p of [..."KQRBNPkqrbnp", "."]) {
-    const b = document.createElement("button");
+  for (const p of [..."KQRBNP", ".", ..."kqrbnp"]) {
+    const b = el("button", p === "." ? "pc empty" : "pc", p === "." ? "Empty" : pieceImg(p));
     b.type = "button";
-    b.textContent = p === "." ? "Empty" : glyph(p);
-    if (p === ".") b.className = "empty";
-    else b.setAttribute("aria-label", pieceName(p));
+    if (p !== ".") b.setAttribute("aria-label", pieceName(p));
     b.title = pieceName(p);
     b.disabled = true;
     b.addEventListener("click", () => {
@@ -193,13 +328,21 @@
     $("palette").append(b);
   }
 
+  // the start card and intro show until a position is read; then the photo button steps back to a plain button
+  function showResult(on) {
+    $("result").hidden = !on;
+    $("start").hidden = $("intro").hidden = on;
+    $("pick").classList.toggle("btn-primary", !on);
+    $("pick").classList.toggle("btn-big", !on);
+  }
+
   function clearResult() {
     squares = captureId = null;
     selected = -1;
     setEditing(false);
     clearAnalysis();
-    $("result").hidden = true;
-    $("fen").value = "";
+    showResult(false);
+    $("fen").textContent = "";
     $("saved").textContent = "";
     $("save").disabled = true;
   }
@@ -208,8 +351,16 @@
     editing = on;
     if (!on) selected = -1;
     $("tools").hidden = !on;
-    $("correct").textContent = on ? "Done" : "Correct position";
+    $("hint").hidden = !on;
+    $("pencil").toggleAttribute("hidden", on);  // an <svg> has no .hidden property
+    $("correct").classList.toggle("btn-primary", on);
+    $("correct-txt").textContent = on ? "Done" : "Correct position";
     $("correct").setAttribute("aria-expanded", String(on));
+  }
+
+  function setCastlingOpen(open) {
+    $("castling").hidden = !open;
+    $("castling-toggle").setAttribute("aria-expanded", String(open));
   }
 
   let statsSeq = 0;
@@ -229,13 +380,14 @@
     }
   }
 
+  $("pick").addEventListener("click", () => $("photo").click());
   $("photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     clearResult();  // before the upload: a failed recognition must leave no saveable board
     $("error").textContent = "";
     $("status").textContent = "Recognizing…";
-    e.target.disabled = true;
+    e.target.disabled = $("pick").disabled = true;
     try {
       const body = new FormData();
       body.append("photo", file);
@@ -245,24 +397,26 @@
       squares = [...data.placement.replace(/\d/g, (n) => ".".repeat(+n)).replace(/\//g, "")];
       captureId = data.id;
       whiteBottom = data.orientation !== "black";
-      document.querySelector("input[name=turn][value=w]").checked = true;
-      for (const c of rights()) c.checked = possible(c.value);  // defaults once per capture, never in render()
+      setOn($("turn"), false);
+      for (const c of rights()) setOn(c, possible(c.dataset.right));  // defaults once per capture, never in render()
+      setCastlingOpen(false);
       render();
-      $("result").hidden = false;
+      showResult(true);
       $("save").disabled = false;
       $("status").textContent = "Done.";
     } catch (err) {
       $("status").textContent = "";
       $("error").textContent = err instanceof TypeError ? NETWORK_ERROR : err.message;
     } finally {
-      e.target.disabled = false;
+      e.target.disabled = $("pick").disabled = false;
       e.target.value = "";
     }
   });
 
   $("flip").addEventListener("click", () => { whiteBottom = !whiteBottom; render(); });
   $("correct").addEventListener("click", () => { setEditing(!editing); render(); });
-  for (const id of ["turn", "castling"]) $(id).addEventListener("change", () => { clearAnalysis(); render(); });
+  $("castling-toggle").addEventListener("click", () => setCastlingOpen($("castling").hidden));
+  for (const b of [$("turn"), ...rights()]) b.addEventListener("click", () => { setOn(b, !isOn(b)); clearAnalysis(); render(); });
 
   $("rotate").addEventListener("click", () => {
     squares.reverse();
@@ -282,6 +436,16 @@
     return `${side} is better by ${(Math.abs(value) / 100).toFixed(1)} pawns.`;
   }
 
+  // the big number and White's share of the bar, in percent
+  function evaluation(d) {
+    if (d.terminal === "stalemate") return ["½–½", 50];
+    if (d.terminal) return d.winner === "white" ? ["1–0", 100] : ["0–1", 0];
+    const { kind, value } = d.score;
+    if (kind === "mate") return [`${value > 0 ? "" : "−"}M${Math.abs(value)}`, value > 0 ? 100 : 0];
+    const pawns = (Math.abs(value) / 100).toFixed(1);
+    return [pawns === "0.0" ? pawns : (value > 0 ? "+" : "−") + pawns, Math.round(100 / (1 + Math.exp(-0.00368208 * value)))];
+  }
+
   function bestMove({ from, to, promotion }) {
     const p = squares[index(from)].toUpperCase();
     let s = `Best move: ${NAMES[p] || "piece"} ${from} → ${to}`;
@@ -295,7 +459,7 @@
     render();  // drops the previous marks at once
     const seq = analysisSeq;
     $("analyse").disabled = true;  // the server runs one analysis at a time
-    $("analysis").textContent = "Analysing…";
+    showAnalysis("Analysing…");
     try {
       const res = await fetch("api/analyze", {
         method: "POST",
@@ -305,15 +469,20 @@
       const data = await res.json().catch(() => ({}));
       if (seq !== analysisSeq) return;
       if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Analysis failed (${res.status}).`);
-      const lines = [verdict(data)];
+      const [num, white] = evaluation(data);
+      const bar = el("div", "evalbar", el("i"));
+      bar.style.setProperty("--white", `${white}%`);
+      bar.setAttribute("aria-hidden", "true");  // the sentence already says it
+      const parts = [el("div", "eval", el("span", "num", num), el("span", "who", verdict(data))), bar];
       if (data.best) {
-        lines.push(document.createElement("br"), bestMove(data.best));
+        const piece = squares[index(data.best.from)];
+        parts.push(el("div", "best", ...(piece === "." ? [] : [pieceImg(piece)]), bestMove(data.best)));
         marks = [index(data.best.from), index(data.best.to)];
       }
-      $("analysis").replaceChildren(...lines);
+      showAnalysis(...parts);
       render();
     } catch (err) {
-      if (seq === analysisSeq) $("analysis").textContent = err instanceof TypeError ? NETWORK_ERROR : err.message;
+      if (seq === analysisSeq) showAnalysis(err instanceof TypeError ? NETWORK_ERROR : err.message);
     } finally {
       $("analyse").disabled = false;
     }
@@ -349,10 +518,10 @@
 
   $("copy").addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText($("fen").value);
+      await navigator.clipboard.writeText($("fen").textContent);
       $("status").textContent = "Copied.";
     } catch {
-      $("fen").select();
+      getSelection().selectAllChildren($("fen"));  // a <code> has no select()
       $("status").textContent = "Selected: copy it with your phone's menu.";
     }
   });

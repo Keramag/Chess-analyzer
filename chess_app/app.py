@@ -38,7 +38,14 @@ MAX_BODY = 15 * 1024 * 1024
 MAX_REVIEW_BODY = 1024
 CAPTURE_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}")  # [0-9], not \d: \d also matches non-ASCII digits
 MIN_FREE_BYTES = 5 * 1024**3
-PAGE = (Path(__file__).parent / "index.html").read_bytes()
+PIECES = {p.stem: p.read_text("utf-8") for p in sorted((Path(__file__).parent / "pieces" / "staunty").glob("*.svg"))}
+# the pieces go into the page, not a route: every request pays a password check; "</" escaped so no SVG ends the <script>
+PAGE = (
+    (Path(__file__).parent / "index.html")
+    .read_text("utf-8")
+    .replace("__PIECES__", json.dumps(PIECES).replace("</", "<\\/"))
+    .encode()
+)
 logging.getLogger("python_multipart").setLevel(logging.CRITICAL + 1)  # its warnings quote request bytes
 
 
