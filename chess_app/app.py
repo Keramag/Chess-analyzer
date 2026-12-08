@@ -213,13 +213,4 @@ def create_app(password_hash: str, data_dir: str, model_path: str, min_free_byte
         finally:
             lock.release()
 
-    @app.get("/api/stats")
-    def stats():
-        # shortcut: reads every review file per call, add an index past a few thousand captures
-        saved = correct = 0
-        for p in Path(data_dir).glob("*.review.json"):
-            saved += 1
-            correct += json.loads(p.read_bytes())["correct"] is True
-        return {"saved": saved, "correct": correct}
-
     return app

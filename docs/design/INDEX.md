@@ -9,7 +9,7 @@ the photo picker is a styled button over a hidden file input); status colours on
 
 | Screen | Spec | Code |
 |---|---|---|
-| NL1 Start | kit/screens-nice-look.html | chess_app/index.html (photo, stats) |
+| NL1 Start | kit/screens-nice-look.html | chess_app/index.html (photo) |
 | NL2 Position read | kit/screens-nice-look.html | chess_app/index.html (#result, #board, #turn, #castling, #fen, #analyse) |
 | NL3 Castling open | kit/screens-nice-look.html | chess_app/index.html (#turn, #castling) |
 | NL5 Analysed | kit/screens-nice-look.html | chess_app/index.html (#analysis, best-move marks) |

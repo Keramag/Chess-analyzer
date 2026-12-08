@@ -254,15 +254,11 @@ def test_review_refusals_write_nothing(make_client, data_dir):
     assert snapshot(data_dir) == before
 
 
-def test_stats(make_client):
+def test_no_stats_card_or_endpoint(make_client):
     client = make_client()
-    assert client.get("/api/stats", headers=AUTH).json() == {"saved": 0, "correct": 0}
-    a, b = (post(client, jpeg(asymmetric_image())).json() for _ in range(2))
-    for p in (one_square_changed(a["placement"]), a["placement"], one_square_changed(a["placement"])):
-        assert save(client, a["id"], p).status_code == 200
-    assert save(client, b["id"], b["placement"]).status_code == 200
-    assert client.get("/api/stats", headers=AUTH).json() == {"saved": 2, "correct": 1}
-    assert client.get("/api/stats").status_code == 401
+    page = client.get("/", headers=AUTH).text
+    assert "api/stats" not in page and 'id="stats"' not in page and "Stats" not in page
+    assert client.get("/api/stats", headers=AUTH).status_code == 404
 
 
 def test_startup_without_password_hash_exits(tmp_path, model_path):
